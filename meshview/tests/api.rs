@@ -1733,9 +1733,20 @@ async fn messages_are_filtered_and_searched_by_the_database() {
     let before = first["next_before"].as_i64().unwrap();
     let rest = get(&format!("limit=2&before={before}")).await;
     assert_eq!(packet_ids(&rest), [2, 1]);
+    // The channels the filter can find messages on.
+    assert_eq!(
+        get_channels(&api).await,
+        json!({"channels": ["LongFast", "MediumFast"]})
+    );
     let since = first["latest_import_time"].as_i64().unwrap();
     assert_eq!(
         packet_ids(&get(&format!("since={since}")).await),
         Vec::<i64>::new()
     );
+}
+
+async fn get_channels(api: &Api) -> Value {
+    let (status, body) = api.get("/api/v1/messages/channels").await;
+    assert_eq!(status, StatusCode::OK);
+    body
 }

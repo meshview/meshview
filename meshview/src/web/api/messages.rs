@@ -4,6 +4,7 @@
 //! The text messages, latest first, filtered by channel and searched, as the
 //! chat asks for them when a filter is on.
 
+use super::channels::Channels;
 use super::error::{ApiError, ErrorBody};
 use super::packets::{DEFAULT_LIMIT, MAX_LIMIT, Packets, listed};
 use super::params::{Params, parse_db_int, parse_python_int};
@@ -112,5 +113,32 @@ pub async fn messages(
         packets,
         latest_import_time,
         next_before,
+    }))
+}
+
+/// Channels of the text messages
+///
+/// The channels of the text messages `/messages` can find, in byte order:
+/// those stored since this version of Meshview, as long as their packets are
+/// kept. For the chat's channel filter, which can find them whenever they were
+/// sent rather than only lately.
+#[utoipa::path(
+    get,
+    path = "/messages/channels",
+    tag = "channels",
+    responses(
+        (status = 200, description = "The channels", body = Channels),
+        (status = 500, description = "They could not be read", body = ErrorBody),
+    )
+)]
+pub async fn channels(State(state): State<AppState>) -> Result<Json<Channels>, ApiError> {
+    let channels = state
+        .db()?
+        .message_channels()
+        .await
+        .map_err(|e| ApiError::internal("Failed to fetch channels", &e))?;
+    Ok(Json(Channels {
+        channels,
+        error: None,
     }))
 }

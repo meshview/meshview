@@ -732,6 +732,7 @@ const URIS: &[&str] = &[
     "/api/v1/messages?search=a",
     "/api/v1/messages?search=eco",
     "/api/v1/messages?search=%25",
+    "/api/v1/messages/channels",
     "/api/v1/traceroute/10",
     "/api/v1/traceroute/11",
     "/api/v1/edges",

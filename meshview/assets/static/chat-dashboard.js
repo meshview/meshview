@@ -27,8 +27,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         else if (name && name.scrollWidth > name.clientWidth) tag.classList.add('is-open');
     });
     // A channel in the filter, in its place among the others, unless it is
-    // there already: those of the last day, and any other as its first message
-    // arrives, so that a new channel shows without a reload.
+    // there already: those of the last day and of the messages kept, and any
+    // other as its first message arrives, so that a new channel shows without
+    // a reload.
     function addChannel(name) {
         if (!name) return;
         const options = [...channel.options].slice(1);
@@ -280,14 +281,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (loaded) render(atBottom());
         } catch (error) { console.error('Chat translations:', error); }
     })();
-    (async () => {
-        try {
-            const response = await fetch('/api/v1/channels');
-            if (!response.ok) return;
-            const data = await response.json();
-            for (const name of data.channels || []) addChannel(name);
-        } catch (error) { console.error('Chat channels:', error); }
-    })();
+    // The channels of the last day, and those of every message the filter can
+    // find, however long ago it was sent.
+    for (const address of ['/api/v1/channels', '/api/v1/messages/channels']) {
+        (async () => {
+            try {
+                const response = await fetch(address);
+                if (!response.ok) return;
+                const data = await response.json();
+                for (const name of data.channels || []) addChannel(name);
+            } catch (error) { console.error('Chat channels:', error); }
+        })();
+    }
     await fetchMessages();
     setInterval(fetchMessages, 5000);
 });

@@ -326,6 +326,11 @@ impl Reader {
         on!(self, packets(query))
     }
 
+    /// The channels of the text messages kept for the chat, in byte order.
+    pub async fn message_channels(&self) -> Result<Vec<String>> {
+        on!(self, message_channels())
+    }
+
     /// The latest text messages matching a filter, latest first, from those
     /// kept for the chat.
     pub async fn messages(&self, query: &MessageQuery) -> Result<Vec<PacketRow>> {

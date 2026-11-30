@@ -51,6 +51,7 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(nodes::facets))
         .routes(routes!(packets::packets))
         .routes(routes!(messages::messages))
+        .routes(routes!(messages::channels))
         .routes(routes!(traceroute::traceroute))
         .routes(routes!(edges::edges))
         .routes(routes!(qr::qr))

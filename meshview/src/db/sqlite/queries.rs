@@ -27,6 +27,15 @@ pub async fn channels_since(pool: &SqlitePool, since_us: i64) -> Result<Vec<Stri
     .context("listing the channels")
 }
 
+pub async fn message_channels(pool: &SqlitePool) -> Result<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT channel FROM text_message WHERE channel IS NOT NULL ORDER BY channel",
+    )
+    .fetch_all(pool)
+    .await
+    .context("listing the channels of the text messages")
+}
+
 pub async fn daily_snapshots(pool: &SqlitePool, latest: Option<i64>) -> Result<Vec<DailySnapshot>> {
     let rows = match latest {
         Some(latest) => {

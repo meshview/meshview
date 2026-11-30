@@ -39,6 +39,16 @@ pub async fn channels_since(pool: &PgPool, since_us: i64) -> Result<Vec<String>>
     .context("listing the channels")
 }
 
+pub async fn message_channels(pool: &PgPool) -> Result<Vec<String>> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT channel COLLATE \"C\" FROM text_message \
+         WHERE channel IS NOT NULL ORDER BY 1",
+    )
+    .fetch_all(pool)
+    .await
+    .context("listing the channels of the text messages")
+}
+
 const SNAPSHOT_COLUMNS: &str = "SELECT snapshot_date::text AS snapshot_date, node_count, \
      packet_count, gateway_count, captured_at_us FROM daily_snapshot";
 
