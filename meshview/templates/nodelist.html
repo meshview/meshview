@@ -94,6 +94,8 @@
 @media(prefers-reduced-motion:reduce) { .node-spinner { animation-duration:2.4s; } }
 .node-page-range { margin:10px 0 0; text-align:center; color:var(--mesh-muted); font-size:12px; }
 .node-page-range:empty { display:none; }
+.node-elsewhere { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:0 0 12px; padding:8px 8px 8px 14px; border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-sm); background:var(--mesh-soft); color:var(--mesh-text); font-size:13px; }
+.node-elsewhere[hidden] { display:none; }
 .sort-icon { font-size:10px; }
 @media(max-width:768px) { .filter-container select { flex:1 1 130px; } .search-field { flex:1 1 100%; } }
 </style>
@@ -166,13 +168,13 @@
     <!-- Active days and "clear" move together: days on the left, clear on the right. -->
     <div class="filter-footer">
     <label class="days-active" for="days-active-filter">
-        <span>{{ "Active in the last" | tr }}</span>
+        <span>{{ "Active" | tr }}</span>
         <select id="days-active-filter" class="mesh-select">
             {% for day in range(start=1, end=15) %}
-            <option value="{{ day }}" {% if day == 3 %}selected{% endif %}>{{ day }}</option>
+            <option value="{{ day }}" {% if day == 3 %}selected{% endif %}>{% if day == 1 %}{{ "in the last day" | tr }}{% else %}{{ "in the last {n} days" | tr | replace(from="{n}", to=day ~ "") }}{% endif %}</option>
             {% endfor %}
+            <option value="">{{ "at any time" | tr }}</option>
         </select>
-        <span>{{ "days" | tr }}</span>
     </label>
 
     <button type="button" class="clear-btn mesh-button is-ghost" id="clear-btn" data-translate-lang="clear_filters">
@@ -181,6 +183,12 @@
     </div>
     </div>
 </div>
+
+<!-- A search that the filters narrow: the offer to look among every node. -->
+<p id="node-elsewhere" class="node-elsewhere" hidden>
+    <span>{{ "Not finding the node?" | tr }}</span>
+    <button type="button" id="node-elsewhere-btn" class="mesh-button is-ghost">{{ "Search all nodes" | tr }}</button>
+</p>
 
 <!-- Desktop table -->
 <div id="node-list" class="data-table-wrap">
@@ -360,6 +368,10 @@ document.addEventListener("DOMContentLoaded", async function() {
     let listGeneration = 0; // bumps on every new query, so late pages are dropped
     let pageLoading = false;
     const loadMore = document.getElementById("node-load-more");
+    // The notice of matches the filters hide, and the filters a search of
+    // every node set aside, to bring back when the search is emptied.
+    const elsewhere = document.getElementById("node-elsewhere");
+    let filtersBeforeSearch = null;
     new IntersectionObserver(entries => {
         if (entries.some(entry => entry.isIntersecting)) loadNextPage();
     }, {rootMargin: "400px 0px"}).observe(loadMore);
@@ -377,7 +389,7 @@ document.addEventListener("DOMContentLoaded", async function() {
     // The filters, search, favourites and order as /api/v1/nodes parameters.
     function listQuery() {
         const params = new URLSearchParams();
-        params.set("days_active", Number(daysActiveFilter.value) || 3);
+        if (daysActiveFilter.value) params.set("days_active", daysActiveFilter.value);
         if (roleFilter.value) params.set("role", roleFilter.value);
         if (channelFilter.value) params.set("channel", channelFilter.value);
         if (hwFilter.value) params.set("hw_model", hwFilter.value);
@@ -405,13 +417,15 @@ document.addEventListener("DOMContentLoaded", async function() {
         loadedNodes = [];
         totalNodes = 0;
         countSpan.textContent = 0;
+        elsewhere.hidden = true;
         updateLoadMore();
     }
 
     // Filter menus list the values present among the nodes of the selected period.
     async function loadFilterOptions() {
-        const days = Number(daysActiveFilter.value) || 3;
-        const res = await fetch(`/api/v1/nodes/facets?days_active=${encodeURIComponent(days)}`);
+        const params = new URLSearchParams();
+        if (daysActiveFilter.value) params.set("days_active", daysActiveFilter.value);
+        const res = await fetch(`/api/v1/nodes/facets?${params}`);
         if (!res.ok) throw new Error(`/api/v1/nodes/facets returned ${res.status}`);
         const {facets} = await res.json();
         const values = facet => new Set((facet || []).map(item => item.value).filter(Boolean));
@@ -458,8 +472,21 @@ document.addEventListener("DOMContentLoaded", async function() {
         }
     });
 
-    // Debounced only for search typing
-    searchBox.addEventListener("input", debounce(applyFilters, 250));
+    // Debounced only for search typing. A search of every node lasts as long as
+    // the search: emptied, the filters it set aside come back.
+    searchBox.addEventListener("input", debounce(() => {
+        if (!searchBox.value.trim() && filtersBeforeSearch) {
+            restoreFilters();
+        } else {
+            applyFilters();
+        }
+    }, 250));
+
+    // Filters the viewer picks are theirs: none are brought back over them.
+    [roleFilter, channelFilter, hwFilter, firmwareFilter, daysActiveFilter].forEach(select =>
+        select.addEventListener("change", () => { filtersBeforeSearch = null; }));
+    clearBtn.addEventListener("click", () => { filtersBeforeSearch = null; });
+    favoritesBtn.addEventListener("click", () => { filtersBeforeSearch = null; });
 
     exportBtn.addEventListener("click", exportToCSV);
     clearBtn.addEventListener("click", clearFilters);
@@ -528,11 +555,18 @@ document.addEventListener("DOMContentLoaded", async function() {
             clearFilters();
             return;
         }
-        showOnlyFavorites = true;
-        document.getElementById("favorites-label").textContent = MeshI18n.t("Show All");
-        favoritesBtn.classList.add("active");
-        favoritesBtn.setAttribute("aria-pressed", "true");
+        setFavoritesOnly(true);
         applyFilters();
+    }
+
+    // Shows only the favourites, or every node, and the button to say which.
+    function setFavoritesOnly(only) {
+        showOnlyFavorites = only;
+        document.getElementById("favorites-label").textContent = only
+            ? MeshI18n.t("Show All")
+            : nodelistTranslations.show_favorites || MeshI18n.t("Show Favorites");
+        favoritesBtn.classList.toggle("active", only);
+        favoritesBtn.setAttribute("aria-pressed", String(only));
     }
 
     function updateFiltersCount() {
@@ -554,12 +588,59 @@ document.addEventListener("DOMContentLoaded", async function() {
         setStatus(MeshI18n.t("Updating…"));
         try {
             await loadPage(generation);
+            if (generation === listGeneration) offerSearchElsewhere();
         } catch (err) {
             if (generation === listGeneration) showListError(err);
         } finally {
             if (generation === listGeneration) setStatus("");
         }
     }
+
+    // A search finds only what the filters let through, but who looks for a name
+    // wants the node: when the filters leave it with nothing, offer to look among
+    // them all. Only offered, not counted: counting would read every node on each
+    // keystroke.
+    function offerSearchElsewhere() {
+        const filtered = daysActiveFilter.value || showOnlyFavorites
+            || [roleFilter, channelFilter, hwFilter, firmwareFilter].some(select => select.value);
+        elsewhere.hidden = !(searchBox.value.trim() && filtered && loadedNodes.length === 0);
+    }
+
+    // Without the filters, the search kept: every node ever seen that matches,
+    // until the search is emptied and the filters set aside come back.
+    function setFilters({days, role, channel, hw, firmware, favorites}) {
+        daysActiveFilter.value = days;
+        roleFilter.value = role;
+        channelFilter.value = channel;
+        hwFilter.value = hw;
+        firmwareFilter.value = firmware;
+        setFavoritesOnly(favorites);
+    }
+    async function reloadWithFilters(filters) {
+        setFilters(filters);
+        try {
+            await loadNodesForActiveDays();
+        } catch (err) {
+            showListError(err);
+            setStatus("");
+        }
+    }
+    function restoreFilters() {
+        const filters = filtersBeforeSearch;
+        filtersBeforeSearch = null;
+        return reloadWithFilters(filters);
+    }
+    document.getElementById("node-elsewhere-btn").addEventListener("click", () => {
+        filtersBeforeSearch ??= {
+            days: daysActiveFilter.value,
+            role: roleFilter.value,
+            channel: channelFilter.value,
+            hw: hwFilter.value,
+            firmware: firmwareFilter.value,
+            favorites: showOnlyFavorites,
+        };
+        reloadWithFilters({days: "", role: "", channel: "", hw: "", firmware: "", favorites: false});
+    });
 
     async function loadPage(generation) {
         const params = listQuery();
@@ -662,11 +743,7 @@ document.addEventListener("DOMContentLoaded", async function() {
 
         sortColumn = "short_name";
         sortAsc = true;
-        showOnlyFavorites = false;
-
-        document.getElementById("favorites-label").textContent = nodelistTranslations.show_favorites || MeshI18n.t("Show Favorites");
-        favoritesBtn.classList.remove("active");
-        favoritesBtn.setAttribute("aria-pressed", "false");
+        setFavoritesOnly(false);
 
         applyFilters();
         updateSortIcons();

@@ -227,7 +227,6 @@
     "7 days": "7 days",
     "ATAK Forwarder": "ATAK Forwarder",
     "About Meshview": "About Meshview",
-    "Active in the last": "Active in the last",
     "Active nodes": "Active nodes",
     "Activity": "Activity",
     "Add to favorites": "Add to favorites",
@@ -622,7 +621,6 @@
     "and": "and",
     "by": "by",
     "contains": "contains",
-    "days": "days",
     "direct to MQTT": "direct to MQTT",
     "highest routers · top 50": "highest routers · top 50",
     "in Galicia, Spain, Europe": "in Galicia, Spain, Europe",
@@ -781,6 +779,12 @@
     "The site's": "The site's",
     "Kept in this browser only.": "Kept in this browser only.",
     "Hide the filters": "Hide the filters",
-    "Show the filters": "Show the filters"
+    "Show the filters": "Show the filters",
+    "Active": "Active",
+    "in the last day": "in the last day",
+    "in the last {n} days": "in the last {n} days",
+    "at any time": "at any time",
+    "Not finding the node?": "Not finding the node?",
+    "Search all nodes": "Search all nodes"
   }
 }
