@@ -88,7 +88,11 @@ scripts/revert-to-python.py --yes packets.db  # gives it back
 It puts the Python version's bookkeeping back exactly as Python creates it, and
 removes what Meshview added, in a single transaction: it either all happens
 or none of it does. The data is not touched, so what Meshview ingested in the
-meantime is kept, but for the relays, which go with their column. It needs Python 3 and nothing else.
+meantime is kept, but for what Meshview keeps for itself: the relays, keys and
+position precisions go with their columns, and the copy of the text messages
+kept for the chat's search, which are still in their packets, with its table.
+It needs Python 3 and nothing else, with an SQLite that has FTS5, as Python's
+usually has: without it, nothing is changed.
 
 It only works **as long as Meshview has not changed the schema** beyond
 taking the database over. It refuses, and changes nothing, when:

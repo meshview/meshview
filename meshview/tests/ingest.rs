@@ -415,3 +415,84 @@ async fn any_packet_makes_a_known_node_heard() {
     assert_eq!(seen[0].0, i64::from(node));
     assert!(seen[0].1 > 1);
 }
+
+/// A text message from `from` to `to` on `channel`, sent in the clear.
+fn text(id: u32, from: u32, to: u32, channel: &str, text: &str) -> Opened {
+    use meshview_proto::meshtastic::mesh_packet::PayloadVariant;
+    use meshview_proto::meshtastic::{Data, MeshPacket, PortNum, ServiceEnvelope};
+    use prost::Message;
+
+    let envelope = ServiceEnvelope {
+        packet: Some(MeshPacket {
+            id,
+            from,
+            to,
+            payload_variant: Some(PayloadVariant::Decoded(Data {
+                portnum: PortNum::TextMessageApp as i32,
+                payload: text.as_bytes().to_vec(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }),
+        channel_id: channel.into(),
+        gateway_id: "!12345678".into(),
+    };
+    Opened::open(&envelope.encode_to_vec(), &Keyring::new::<&str>(&[])).unwrap()
+}
+
+// The text messages are kept for the chat as it shows them: the text, trimmed,
+// of those to everyone; none for a direct one; and not at all those that only
+// test a link. Once per packet, however many gateways report it.
+#[tokio::test]
+async fn text_messages_are_kept_as_the_chat_shows_them() {
+    let dir = TempDir::new().unwrap();
+    let pool = sqlite::open_for_writing(&dir.path().join("packets.db"))
+        .await
+        .unwrap();
+    let mut store = Store::new(pool.clone()).await.unwrap();
+    let topic = "msh/EU_868/2/e/LongFast/!12345678";
+
+    let hello = text(1, 0xa1, 0xffff_ffff, "LongFast", "  Bos días, Galicia \n");
+    store.process(topic, &hello).await.unwrap();
+    store.process(topic, &hello).await.unwrap();
+    store
+        .process(topic, &text(2, 0xa1, 0xb2, "MediumFast", "secreto"))
+        .await
+        .unwrap();
+    store
+        .process(topic, &text(3, 0xa1, 0xffff_ffff, "LongFast", "seq 42"))
+        .await
+        .unwrap();
+
+    let rows: Vec<(i64, String, i64, Option<String>, i64)> = sqlx::query_as(
+        "SELECT text_message.packet_id, text_message.channel, text_message.from_node_id, \
+         text_message.text, text_message.import_time_us = packet.import_time_us \
+         FROM text_message JOIN packet ON packet.id = text_message.packet_id \
+         ORDER BY text_message.packet_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (
+                1,
+                "LongFast".into(),
+                0xa1,
+                Some("Bos días, Galicia".into()),
+                1
+            ),
+            (2, "MediumFast".into(), 0xa1, None, 1),
+        ]
+    );
+
+    // In the search index, any piece of three characters or more, in any case.
+    let found: Vec<i64> =
+        sqlx::query_scalar("SELECT rowid FROM text_message_fts WHERE text_message_fts MATCH ?")
+            .bind("\"DÍAS, g\"")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(found, [1]);
+}

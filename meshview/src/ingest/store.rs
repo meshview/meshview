@@ -119,6 +119,8 @@ impl Store {
         };
 
         let mut tx = write::begin(&self.pool).await?;
+        let imported_us = now_us();
+        let to_node_id = storage_to_node_id(packet, data);
 
         let new_packet = tx
             .execute(
@@ -129,15 +131,39 @@ impl Store {
                     Arg::Int(packet_id),
                     Arg::Int(i64::from(data.portnum)),
                     Arg::Int(i64::from(packet.from)),
-                    Arg::Int(storage_to_node_id(packet, data)),
+                    Arg::Int(to_node_id),
                     Arg::Bytes(&opened.packet_bytes),
-                    Arg::Int(now_us()),
+                    Arg::Int(imported_us),
                     Arg::Text(&envelope.channel_id),
                 ],
             )
             .await
             .context("storing the packet")?
             > 0;
+
+        // A text message, as the pages show it, for the chat to filter and
+        // search: its text when it went to everyone, none when it went to one
+        // node, and nothing at all when the pages leave it out.
+        if new_packet && data.portnum == PortNum::TextMessageApp as i32 {
+            let shown = decode::show(Some(&opened.packet_bytes), Some(1), Some(to_node_id));
+            let text = decode::python_strip(&shown.text);
+            if !text.is_empty() && !decode::is_sequence_only(text) {
+                tx.execute(
+                    "INSERT INTO text_message \
+                     (packet_id, import_time_us, channel, from_node_id, text) \
+                     VALUES (?, ?, ?, ?, ?) ON CONFLICT (packet_id) DO NOTHING",
+                    &[
+                        Arg::Int(packet_id),
+                        Arg::Int(imported_us),
+                        Arg::Text(&envelope.channel_id),
+                        Arg::Int(i64::from(packet.from)),
+                        Arg::OptText((to_node_id == BROADCAST).then_some(text)),
+                    ],
+                )
+                .await
+                .context("storing the text message")?;
+            }
+        }
 
         // Whatever a node sends, a traceroute's answer or its telemetry, it is
         // heard, and not only when it tells its name or position, as in the

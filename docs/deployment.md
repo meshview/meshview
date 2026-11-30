@@ -49,6 +49,14 @@ createuser meshview
 createdb -O meshview meshview
 ```
 
+The chat's search needs the `pg_trgm` extension, which comes with PostgreSQL.
+The writer adds it to the database, as its owner may since PostgreSQL 13. If
+Meshview's role does not own the database, add it beforehand as one that can:
+
+```sh
+psql -d meshview -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm'
+```
+
 ```toml
 [database]
 connection_string = "postgresql://meshview:secret@db.example/meshview?sslmode=require"

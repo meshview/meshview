@@ -186,7 +186,8 @@ async fn wait_until(job: &str, at: TimeOfDay) {
 
 /// Deletes what is older than `days_to_keep`, as the Python version does: the
 /// sightings, traceroutes and packets imported before the cutoff, and the nodes
-/// not seen since. All four in one transaction, then optionally a VACUUM.
+/// not seen since, and with them the text messages kept for the chat. All in
+/// one transaction, then optionally a VACUUM.
 ///
 /// Unlike the Python version, a packet stays while a sighting or a traceroute
 /// of it does, as when an old packet is heard again: each table still goes by
@@ -203,7 +204,13 @@ pub async fn cleanup(pool: impl Into<Pool>, days_to_keep: u32, vacuum: bool) -> 
         "days_to_keep": days_to_keep,
         "vacuum_requested": vacuum,
         "vacuum_completed": false,
-        "rows_deleted": {"packet": null, "packet_seen": null, "traceroute": null, "node": null},
+        "rows_deleted": {
+            "packet": null,
+            "packet_seen": null,
+            "traceroute": null,
+            "text_message": null,
+            "node": null,
+        },
     });
     let run = start(pool, CLEANUP, started, &details).await?;
     info!(
@@ -221,6 +228,10 @@ pub async fn cleanup(pool: impl Into<Pool>, days_to_keep: u32, vacuum: bool) -> 
             (
                 "traceroute",
                 "DELETE FROM traceroute WHERE import_time_us < ?",
+            ),
+            (
+                "text_message",
+                "DELETE FROM text_message WHERE import_time_us < ?",
             ),
             (
                 "packet",

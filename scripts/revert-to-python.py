@@ -23,13 +23,17 @@ What it does, in one transaction, so that it either all happens or none of it:
   on a node, or a port, and the time), the relay_node column of packet_seen
   (who each sighting was heard from), the public_key column of node (each
   node's latest key) and its index, its position_precision column, the
-  job_run table (what its scheduled
-  jobs did) and its own record of migrations, _sqlx_migrations;
+  job_run table (what its scheduled jobs did), the text_message table and its
+  search index (the text messages kept for the chat to filter and search) and
+  its own record of migrations, _sqlx_migrations;
 - puts back the indexes on a node alone that Meshview's replace.
 
-The data, every row of every table, is kept; only the relays, the keys and
-the position precisions Meshview recorded go with their columns. Stop Meshview, every
-process using the database, before running it.
+The data, every row of every table, is kept; only the relays, the keys and the
+position precisions Meshview recorded go with their columns, and the copy of
+the text messages it kept for searching, which are still in their packets.
+Dropping the search index needs an SQLite with FTS5, as Python's usually is;
+without it, nothing is changed. Stop Meshview, every process using the
+database, before running it.
 
 Only the standard library is used.
 """
@@ -84,6 +88,8 @@ RESTORE = [
     "ALTER TABLE node DROP COLUMN public_key",
     "ALTER TABLE node DROP COLUMN position_precision",
     "DROP TABLE IF EXISTS job_run",
+    "DROP TABLE IF EXISTS text_message_fts",
+    "DROP TABLE IF EXISTS text_message",
     "DROP TABLE _sqlx_migrations",
 ]
 

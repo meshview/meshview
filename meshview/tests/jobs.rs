@@ -93,6 +93,17 @@ async fn cleanup_deletes_what_is_older_than_the_days_kept() {
     node(&pool, 11, Some(old)).await;
     // Never seen at all, as Python leaves some: not older than anything.
     node(&pool, 12, None).await;
+    // The text messages kept for the chat go by their own time too, and their
+    // search index with them.
+    sqlx::query(
+        "INSERT INTO text_message (packet_id, import_time_us, channel, from_node_id, text) \
+         VALUES (1, ?, 'LongFast', 10, 'hola de antes'), (2, ?, 'LongFast', 10, 'hola de hoy')",
+    )
+    .bind(old)
+    .bind(recent)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let details = jobs::cleanup(&pool, 14, true).await.unwrap();
 
@@ -100,7 +111,16 @@ async fn cleanup_deletes_what_is_older_than_the_days_kept() {
     assert_eq!(details["rows_deleted"]["packet_seen"], 2);
     assert_eq!(details["rows_deleted"]["traceroute"], 1);
     assert_eq!(details["rows_deleted"]["node"], 1);
+    assert_eq!(details["rows_deleted"]["text_message"], 1);
     assert_eq!(details["vacuum_completed"], true);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM text_message_fts WHERE text_message_fts MATCH 'hola'"
+        )
+        .await,
+        1
+    );
     assert_eq!(count(&pool, "SELECT count(*) FROM packet").await, 2);
     assert_eq!(
         count(&pool, "SELECT count(*) FROM packet WHERE id = 3").await,

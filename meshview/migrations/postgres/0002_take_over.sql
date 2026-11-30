@@ -67,3 +67,25 @@ CREATE TABLE IF NOT EXISTS job_run (
 	PRIMARY KEY (id)
 );
 CREATE INDEX IF NOT EXISTS idx_job_run_job_started_us ON job_run (job, started_us DESC);
+
+-- The text messages, one row for each, with what the chat filters and searches
+-- them by; see the SQLite migration of the same number. Only those that arrive
+-- from here on.
+CREATE TABLE IF NOT EXISTS text_message (
+	packet_id BIGINT NOT NULL,
+	import_time_us BIGINT NOT NULL,
+	channel VARCHAR,
+	from_node_id BIGINT,
+	text TEXT,
+	PRIMARY KEY (packet_id)
+);
+CREATE INDEX IF NOT EXISTS idx_text_message_time_us ON text_message (import_time_us DESC);
+CREATE INDEX IF NOT EXISTS idx_text_message_channel_time_us
+	ON text_message (channel, import_time_us DESC);
+
+-- Any piece of a text, by its trigrams. pg_trgm comes with PostgreSQL, and
+-- since PostgreSQL 13 the owner of a database can add it without being a
+-- superuser.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE INDEX IF NOT EXISTS idx_text_message_text
+	ON text_message USING gin (text gin_trgm_ops);

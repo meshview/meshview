@@ -433,6 +433,15 @@ async fn rows(pool: &Pool) -> Vec<String> {
             ],
         ),
         (
+            "text_message",
+            vec![
+                text("packet_id"),
+                text("channel"),
+                text("from_node_id"),
+                text("text"),
+            ],
+        ),
+        (
             "node",
             vec![
                 text("id"),
@@ -523,7 +532,13 @@ async fn the_same_messages_leave_the_same_rows_in_either_database() {
     distinct.dedup();
     assert_eq!(traceroutes, distinct);
     // Every table has something in it, or the comparison proves little.
-    for table in ["packet:", "packet_seen:", "traceroute:", "node:"] {
+    for table in [
+        "packet:",
+        "packet_seen:",
+        "traceroute:",
+        "text_message:",
+        "node:",
+    ] {
         assert!(
             sqlite_rows.iter().any(|row| row.starts_with(table)),
             "no {table}"

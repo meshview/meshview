@@ -101,3 +101,49 @@ CREATE TABLE IF NOT EXISTS job_run (
 	PRIMARY KEY (id)
 );
 CREATE INDEX IF NOT EXISTS idx_job_run_job_started_us ON job_run (job, started_us DESC);
+
+-- The text messages, one row for each, with what the chat filters and searches
+-- them by. Their text is inside each packet's stored bytes, which SQL cannot
+-- read, so the chat used to bring pages of every channel's messages and look
+-- through them itself: a quiet channel, or a search, left pages with nothing
+-- to show, and older ones had to be asked for until a match turned up.
+--
+-- Each is kept as the pages show it: its text, trimmed, when it went to
+-- everyone, and NULL when it went to one node, as such a text is never shown;
+-- that one is found by its channel or sender, never by what it says. Those
+-- that only test a link (`seq 123`) are not kept, as the pages leave them out.
+-- The packet stays the message as it came: this is only what is looked for,
+-- and goes by its own time in the daily cleanup.
+--
+-- Only the messages that arrive from here on are kept: those already stored
+-- are not read again, as the history they belong to is soon gone anyway.
+CREATE TABLE IF NOT EXISTS text_message (
+	packet_id INTEGER NOT NULL,
+	import_time_us BIGINT NOT NULL,
+	channel VARCHAR,
+	from_node_id BIGINT,
+	text TEXT,
+	PRIMARY KEY (packet_id)
+);
+CREATE INDEX IF NOT EXISTS idx_text_message_time_us ON text_message (import_time_us);
+CREATE INDEX IF NOT EXISTS idx_text_message_channel_time_us
+	ON text_message (channel, import_time_us);
+
+-- The words in the texts, three characters at a time, so that any piece of a
+-- text three characters or longer is found without reading every text, in any
+-- alphabet's case. The index holds no copy of the texts: it reads them from
+-- text_message, which the triggers keep it in step with.
+CREATE VIRTUAL TABLE IF NOT EXISTS text_message_fts USING fts5 (
+	text, content = 'text_message', content_rowid = 'packet_id', tokenize = 'trigram'
+);
+CREATE TRIGGER IF NOT EXISTS text_message_fts_insert AFTER INSERT ON text_message
+	WHEN new.text IS NOT NULL
+BEGIN
+	INSERT INTO text_message_fts (rowid, text) VALUES (new.packet_id, new.text);
+END;
+CREATE TRIGGER IF NOT EXISTS text_message_fts_delete AFTER DELETE ON text_message
+	WHEN old.text IS NOT NULL
+BEGIN
+	INSERT INTO text_message_fts (text_message_fts, rowid, text)
+	VALUES ('delete', old.packet_id, old.text);
+END;
