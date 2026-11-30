@@ -5,6 +5,7 @@
 //! SQLAlchemy emitted it, so that both answer the same; where an ordering had no
 //! tiebreak, one is added, so that the answer does not depend on the query plan.
 
+use crate::db::MessageQuery;
 use crate::db::{
     DailySnapshot, DirectReception, Direction, Facet, JobRun, Node, NodeFacet, NodeFilter,
     NodeQuery, PacketFilter, PacketSeen, Period, PeriodCount, SightingsOf, TopNode, TopQuery,
@@ -723,6 +724,80 @@ pub async fn packets(pool: &SqlitePool, packets: &PacketQuery) -> Result<Vec<Pac
         .fetch_all(pool)
         .await
         .context("listing packets")
+}
+
+/// The packets of the text messages kept for the chat, with the same columns
+/// as [`PACKET_COLUMNS`], read from `text_message` first. CROSS JOIN is how
+/// SQLite is told to: left to choose, it went through every packet looking
+/// each one up among the messages, when they are a small part of them.
+const MESSAGE_COLUMNS: &str = "SELECT packet.id, packet.portnum, packet.from_node_id, \
+     packet.to_node_id, packet.payload, packet.import_time_us, packet.channel, \
+     sender.node_id IS NOT NULL AS from_known, sender.long_name AS from_long_name, \
+     recipient.node_id IS NOT NULL AS to_known, recipient.long_name AS to_long_name \
+     FROM text_message \
+     CROSS JOIN packet ON packet.id = text_message.packet_id \
+     LEFT OUTER JOIN node AS sender ON packet.from_node_id = sender.node_id \
+     LEFT OUTER JOIN node AS recipient ON packet.to_node_id = recipient.node_id";
+
+/// The shortest search the trigram index can answer: a shorter one is looked
+/// for in every text instead.
+const TRIGRAM: usize = 3;
+
+pub async fn messages(pool: &SqlitePool, messages: &MessageQuery) -> Result<Vec<PacketRow>> {
+    let mut query = QueryBuilder::new(MESSAGE_COLUMNS);
+    query.push(" WHERE 1");
+    if let Some(channel) = &messages.channel {
+        query
+            .push(" AND text_message.channel = ")
+            .push_bind(channel.clone());
+    }
+    if let Some(after) = messages.after_us {
+        query
+            .push(" AND text_message.import_time_us > ")
+            .push_bind(after);
+    }
+    if let Some(before) = messages.before_us {
+        query
+            .push(" AND text_message.import_time_us < ")
+            .push_bind(before);
+    }
+    if let Some(search) = &messages.search {
+        // Literally and in any alphabet's case, as the node names are searched.
+        let pattern = format!("(?i){}", regex::escape(search));
+        if search.chars().count() >= TRIGRAM {
+            // A phrase, quoted, which the trigram index finds anywhere in a
+            // text, ignoring case.
+            let phrase = format!("\"{}\"", search.replace('"', "\"\""));
+            query
+                .push(
+                    " AND (text_message.packet_id IN \
+                     (SELECT rowid FROM text_message_fts WHERE text_message_fts MATCH ",
+                )
+                .push_bind(phrase)
+                .push(")");
+        } else {
+            query
+                .push(" AND (text_message.text REGEXP ")
+                .push_bind(pattern.clone());
+        }
+        query
+            .push(
+                " OR text_message.from_node_id IN \
+                 (SELECT node_id FROM node WHERE long_name REGEXP ",
+            )
+            .push_bind(pattern.clone())
+            .push(" OR short_name REGEXP ")
+            .push_bind(pattern)
+            .push("))");
+    }
+    query
+        .push(" ORDER BY text_message.import_time_us DESC, text_message.packet_id DESC LIMIT ")
+        .push_bind(messages.limit);
+    query
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .context("listing text messages")
 }
 
 pub async fn traceroutes(

@@ -326,6 +326,12 @@ impl Reader {
         on!(self, packets(query))
     }
 
+    /// The latest text messages matching a filter, latest first, from those
+    /// kept for the chat.
+    pub async fn messages(&self, query: &MessageQuery) -> Result<Vec<PacketRow>> {
+        on!(self, messages(query))
+    }
+
     /// Every sighting of one packet, latest first.
     pub async fn packet_sightings(&self, packet_id: i64) -> Result<Vec<PacketSeen>> {
         on!(self, packet_sightings(packet_id))
@@ -578,6 +584,21 @@ pub struct PacketQuery {
     /// In the stored packet's bytes read as text, ignoring case, literally.
     /// Text messages only to everyone, as the Python version filtered them.
     pub contains: Option<String>,
+    pub limit: i64,
+}
+
+/// Which text messages to list, from those kept for the chat.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MessageQuery {
+    pub channel: Option<String>,
+    /// In the text, or in the sender's long or short name, ignoring case in
+    /// any alphabet, literally. A direct message, whose text is not kept, is
+    /// found by its sender only.
+    pub search: Option<String>,
+    /// Imported after this time.
+    pub after_us: Option<i64>,
+    /// Imported before this time: the page cursor.
+    pub before_us: Option<i64>,
     pub limit: i64,
 }
 

@@ -1611,3 +1611,131 @@ async fn coverage_is_predicted_around_a_node_with_a_position() {
         json!({"error": "freq_mhz must be between 1.0 and 10000.0"})
     );
 }
+
+/// Stores a text message from `from` to `to` on `channel`, as the ingester
+/// does, which is what fills the messages the chat filters and searches.
+async fn say(api: &Api, id: u32, from: u32, to: u32, channel: &str, text: &str) {
+    use meshview::ingest::keys::Keyring;
+    use meshview::ingest::opened::Opened;
+    use meshview::ingest::store::Store;
+    use meshview_proto::meshtastic::mesh_packet::PayloadVariant;
+    use meshview_proto::meshtastic::{Data, MeshPacket, PortNum, ServiceEnvelope};
+    use prost::Message;
+
+    let envelope = ServiceEnvelope {
+        packet: Some(MeshPacket {
+            id,
+            from,
+            to,
+            payload_variant: Some(PayloadVariant::Decoded(Data {
+                portnum: PortNum::TextMessageApp as i32,
+                payload: text.as_bytes().to_vec(),
+                ..Default::default()
+            })),
+            ..Default::default()
+        }),
+        channel_id: channel.into(),
+        gateway_id: "!12345678".into(),
+    };
+    let opened = Opened::open(&envelope.encode_to_vec(), &Keyring::new::<&str>(&[])).unwrap();
+    let mut store = Store::new(api.pool.clone()).await.unwrap();
+    store
+        .process(&format!("msh/EU_868/2/e/{channel}/!12345678"), &opened)
+        .await
+        .unwrap();
+}
+
+fn packet_ids(body: &Value) -> Vec<i64> {
+    body["packets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|packet| packet["id"].as_i64().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn messages_are_filtered_and_searched_by_the_database() {
+    let api = api().await;
+    let now = now_us();
+    for (node_id, short, long) in [(1_i64, "ALI", "Alice"), (2, "ΕΛ", "Ελλάδα")] {
+        sqlx::query(
+            "INSERT INTO node (id, node_id, short_name, long_name, last_seen_us) \
+             VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(format!("!{node_id:08x}"))
+        .bind(node_id)
+        .bind(short)
+        .bind(long)
+        .bind(now)
+        .execute(&api.pool)
+        .await
+        .unwrap();
+    }
+    const ALL: u32 = 0xffff_ffff;
+    say(&api, 1, 1, ALL, "LongFast", "Bos días a todos").await;
+    say(&api, 2, 2, ALL, "MediumFast", "ΚΑΛΗΜΕΡΑ σε όλους").await;
+    say(&api, 3, 1, 2, "LongFast", "secreto").await;
+    say(&api, 4, 2, ALL, "LongFast", "seq 5").await;
+    say(&api, 5, 1, ALL, "LongFast", "ok \"x\"").await;
+    let get = |query: &str| {
+        let query = query.to_string();
+        let api = &api;
+        async move {
+            let (status, body) = api.get(&format!("/api/v1/messages?{query}")).await;
+            assert_eq!(status, StatusCode::OK, "{query}");
+            body
+        }
+    };
+    let search = |text: &str| {
+        let text: String = form_urlencoded::byte_serialize(text.as_bytes()).collect();
+        format!("search={text}")
+    };
+
+    // Latest first, without those that only test a link; a direct one as
+    // everywhere else.
+    let body = get("").await;
+    assert_eq!(packet_ids(&body), [5, 3, 2, 1]);
+    assert_eq!(body["packets"][1]["payload"], "<redacted>");
+    assert_eq!(body["packets"][3]["payload"], "Bos días a todos");
+    assert_eq!(body["packets"][3]["long_name"], "Alice");
+
+    assert_eq!(packet_ids(&get("channel=LongFast").await), [5, 3, 1]);
+    assert_eq!(packet_ids(&get("channel=Nowhere").await), Vec::<i64>::new());
+
+    // In the text, ignoring case in any alphabet, through the index or, for
+    // fewer than three characters, without it.
+    assert_eq!(packet_ids(&get(&search("DÍAS")).await), [1]);
+    assert_eq!(packet_ids(&get(&search("καλημερα")).await), [2]);
+    assert_eq!(packet_ids(&get(&search("OK")).await), [5]);
+    assert_eq!(packet_ids(&get(&search("\"x\"")).await), [5]);
+    assert_eq!(packet_ids(&get(&search("  días a ")).await), [1]);
+    // Never in a direct message's text, but by its sender's names.
+    assert_eq!(
+        packet_ids(&get(&search("secreto")).await),
+        Vec::<i64>::new()
+    );
+    assert_eq!(packet_ids(&get(&search("alice")).await), [5, 3, 1]);
+    assert_eq!(packet_ids(&get(&search("ελλ")).await), [2]);
+    assert_eq!(packet_ids(&get(&search("ε")).await), [2]);
+    // Literally, not as a pattern.
+    assert_eq!(packet_ids(&get(&search(".*")).await), Vec::<i64>::new());
+    assert_eq!(packet_ids(&get(&search("%")).await), Vec::<i64>::new());
+    // Both at once.
+    assert_eq!(
+        packet_ids(&get(&format!("channel=MediumFast&{}", search("alice"))).await),
+        Vec::<i64>::new()
+    );
+
+    // In full pages, and the next where the last ended.
+    let first = get("limit=2").await;
+    assert_eq!(packet_ids(&first), [5, 3]);
+    let before = first["next_before"].as_i64().unwrap();
+    let rest = get(&format!("limit=2&before={before}")).await;
+    assert_eq!(packet_ids(&rest), [2, 1]);
+    let since = first["latest_import_time"].as_i64().unwrap();
+    assert_eq!(
+        packet_ids(&get(&format!("since={since}")).await),
+        Vec::<i64>::new()
+    );
+}

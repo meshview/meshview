@@ -15,6 +15,7 @@ mod edges;
 mod health;
 mod keys;
 pub(crate) mod lang;
+mod messages;
 mod nodes;
 mod packet_counts;
 mod packets;
@@ -49,6 +50,7 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(nodes::nodes))
         .routes(routes!(nodes::facets))
         .routes(routes!(packets::packets))
+        .routes(routes!(messages::messages))
         .routes(routes!(traceroute::traceroute))
         .routes(routes!(edges::edges))
         .routes(routes!(qr::qr))

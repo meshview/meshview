@@ -15,8 +15,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
-const DEFAULT_LIMIT: i64 = 50;
-const MAX_LIMIT: i64 = 1000;
+pub(super) const DEFAULT_LIMIT: i64 = 50;
+pub(super) const MAX_LIMIT: i64 = 1000;
 
 /// A node's long name as the pages get it: the name, null when the node has
 /// none, and empty when there is no such node at all.
@@ -232,23 +232,7 @@ pub async fn packets(
                 continue;
             }
         }
-        let mut item = json!({
-            "id": row.id,
-            "storage_id": row.id,
-            "packet_id": shown.packet_id(),
-            "import_time_us": row.import_time_us,
-            "channel": row.channel,
-            "from_node_id": row.from_node_id,
-            "to_node_id": row.to_node_id,
-            "portnum": row.portnum,
-            "long_name": long_name(row.from_known, row.from_long_name),
-            "payload": python_strip(&shown.text),
-            "to_long_name": long_name(row.to_known, row.to_long_name),
-        });
-        if let Some(reply_id) = shown.reply_id() {
-            item["reply_id"] = json!(reply_id);
-        }
-        items.push((row.import_time_us, item));
+        items.push((row.import_time_us, listed(row, &shown)));
     }
     // Latest first, those with no time last; the order is the database's
     // already, but the Python version sorted again, and so does this.
@@ -266,6 +250,27 @@ pub async fn packets(
         latest_import_time,
         next_before,
     }))
+}
+
+/// A packet in a list, as read.
+pub(super) fn listed(row: PacketRow, shown: &decode::Shown) -> Value {
+    let mut item = json!({
+        "id": row.id,
+        "storage_id": row.id,
+        "packet_id": shown.packet_id(),
+        "import_time_us": row.import_time_us,
+        "channel": row.channel,
+        "from_node_id": row.from_node_id,
+        "to_node_id": row.to_node_id,
+        "portnum": row.portnum,
+        "long_name": long_name(row.from_known, row.from_long_name),
+        "payload": python_strip(&shown.text),
+        "to_long_name": long_name(row.to_known, row.to_long_name),
+    });
+    if let Some(reply_id) = shown.reply_id() {
+        item["reply_id"] = json!(reply_id);
+    }
+    item
 }
 
 /// One packet, as asked for by its id: fewer fields than in a list, as in the

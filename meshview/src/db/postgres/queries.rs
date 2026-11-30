@@ -18,6 +18,7 @@
 //!   such thing for bytes, and text cannot hold the zero bytes a payload
 //!   has, so a regular expression goes over its hex dump instead.
 
+use crate::db::MessageQuery;
 use crate::db::{
     DailySnapshot, DirectReception, Direction, Facet, JobRun, Node, NodeFacet, NodeFilter,
     NodeQuery, PacketFilter, PacketSeen, Period, PeriodCount, SightingsOf, TopNode, TopQuery,
@@ -749,6 +750,64 @@ pub async fn packets(pool: &PgPool, packets: &PacketQuery) -> Result<Vec<PacketR
         .fetch_all(pool)
         .await
         .context("listing packets")
+}
+
+/// The packets of the text messages kept for the chat, with the same columns
+/// as [`PACKET_COLUMNS`], read from `text_message` first.
+const MESSAGE_COLUMNS: &str = "SELECT packet.id, packet.portnum::bigint AS portnum, \
+     packet.from_node_id, packet.to_node_id, packet.payload, packet.import_time_us, \
+     packet.channel, \
+     sender.node_id IS NOT NULL AS from_known, sender.long_name AS from_long_name, \
+     recipient.node_id IS NOT NULL AS to_known, recipient.long_name AS to_long_name \
+     FROM text_message \
+     JOIN packet ON packet.id = text_message.packet_id \
+     LEFT OUTER JOIN node AS sender ON packet.from_node_id = sender.node_id \
+     LEFT OUTER JOIN node AS recipient ON packet.to_node_id = recipient.node_id";
+
+pub async fn messages(pool: &PgPool, messages: &MessageQuery) -> Result<Vec<PacketRow>> {
+    let mut query = QueryBuilder::new(MESSAGE_COLUMNS);
+    query.push(" WHERE TRUE");
+    if let Some(channel) = &messages.channel {
+        query
+            .push(" AND text_message.channel = ")
+            .push_bind(channel.clone());
+    }
+    if let Some(after) = messages.after_us {
+        query
+            .push(" AND text_message.import_time_us > ")
+            .push_bind(after);
+    }
+    if let Some(before) = messages.before_us {
+        query
+            .push(" AND text_message.import_time_us < ")
+            .push_bind(before);
+    }
+    if let Some(search) = &messages.search {
+        // ILIKE, which the trigram index answers, in the text; the names as
+        // the node list searches them.
+        query
+            .push(" AND (text_message.text ILIKE '%' || ")
+            .push_bind(like_literal(search))
+            .push(" || '%' ESCAPE '/'");
+        let term = like_literal(&search.to_lowercase());
+        query
+            .push(
+                " OR text_message.from_node_id IN (SELECT node_id FROM node \
+                 WHERE lower(long_name) LIKE '%' || ",
+            )
+            .push_bind(term.clone())
+            .push(" || '%' ESCAPE '/' OR lower(short_name) LIKE '%' || ")
+            .push_bind(term)
+            .push(" || '%' ESCAPE '/'))");
+    }
+    query
+        .push(" ORDER BY text_message.import_time_us DESC, text_message.packet_id DESC LIMIT ")
+        .push_bind(messages.limit);
+    query
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .context("listing text messages")
 }
 
 pub async fn traceroutes(pool: &PgPool, packet_id: i64, limit: i64) -> Result<Vec<TracerouteRow>> {
