@@ -379,3 +379,39 @@ async fn a_repeated_traceroute_is_stored_once_per_gateway() {
     assert_eq!(count("packet_seen").await, 1);
     assert_eq!(count("traceroute").await, 1);
 }
+
+// Whatever a known node sends makes it heard, not only its node info or
+// position; a sender not known yet is no reason for a row.
+#[tokio::test]
+async fn any_packet_makes_a_known_node_heard() {
+    use meshview_proto::meshtastic::PortNum;
+
+    let dir = TempDir::new().unwrap();
+    let pool = sqlite::open_for_writing(&dir.path().join("packets.db"))
+        .await
+        .unwrap();
+    let mut store = Store::new(pool.clone()).await.unwrap();
+    let topic = "msh/EU_868/2/e/LongFast/!12345678";
+    let node = 0xdead_beef;
+
+    store
+        .process(topic, &node_info(1, node, 0xffff_ffff, "LongFast"))
+        .await
+        .unwrap();
+    sqlx::query("UPDATE node SET last_seen_us = 1")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let telemetry = message(2, node, PortNum::TelemetryApp as i32, Vec::new());
+    store.process(topic, &telemetry).await.unwrap();
+    let stranger = message(3, 0xc0ff_ee00, PortNum::TelemetryApp as i32, Vec::new());
+    store.process(topic, &stranger).await.unwrap();
+
+    let seen: Vec<(i64, i64)> = sqlx::query_as("SELECT node_id, last_seen_us FROM node")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(seen.len(), 1, "{seen:?}");
+    assert_eq!(seen[0].0, i64::from(node));
+    assert!(seen[0].1 > 1);
+}

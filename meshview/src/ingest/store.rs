@@ -120,22 +120,37 @@ impl Store {
 
         let mut tx = write::begin(&self.pool).await?;
 
-        tx.execute(
-            "INSERT INTO packet \
-             (id, portnum, from_node_id, to_node_id, payload, import_time_us, channel) \
-             VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
-            &[
-                Arg::Int(packet_id),
-                Arg::Int(i64::from(data.portnum)),
-                Arg::Int(i64::from(packet.from)),
-                Arg::Int(storage_to_node_id(packet, data)),
-                Arg::Bytes(&opened.packet_bytes),
-                Arg::Int(now_us()),
-                Arg::Text(&envelope.channel_id),
-            ],
-        )
-        .await
-        .context("storing the packet")?;
+        let new_packet = tx
+            .execute(
+                "INSERT INTO packet \
+                 (id, portnum, from_node_id, to_node_id, payload, import_time_us, channel) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING",
+                &[
+                    Arg::Int(packet_id),
+                    Arg::Int(i64::from(data.portnum)),
+                    Arg::Int(i64::from(packet.from)),
+                    Arg::Int(storage_to_node_id(packet, data)),
+                    Arg::Bytes(&opened.packet_bytes),
+                    Arg::Int(now_us()),
+                    Arg::Text(&envelope.channel_id),
+                ],
+            )
+            .await
+            .context("storing the packet")?
+            > 0;
+
+        // Whatever a node sends, a traceroute's answer or its telemetry, it is
+        // heard, and not only when it tells its name or position, as in the
+        // Python version. Once per packet, however many gateways report it,
+        // and only for a node already known: a sender is no reason for a row.
+        if new_packet {
+            tx.execute(
+                "UPDATE node SET last_seen_us = ? WHERE node_id = ?",
+                &[Arg::Int(now_us()), Arg::Int(i64::from(packet.from))],
+            )
+            .await
+            .context("marking the sender as heard")?;
+        }
 
         let Some(gateway) = parse_node_id(&envelope.gateway_id) else {
             // Most likely a misconfigured publisher.
