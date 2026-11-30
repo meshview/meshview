@@ -159,34 +159,38 @@ impl Store {
             .context("marking the gateway")?;
         }
 
-        tx.execute(
-            "INSERT INTO packet_seen \
-             (packet_id, node_id, channel, rx_time, rx_snr, rx_rssi, hop_limit, hop_start, \
-              topic, import_time_us, relay_node) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
-             ON CONFLICT (packet_id, node_id, rx_time) DO NOTHING",
-            &[
-                Arg::Int(packet_id),
-                Arg::Int(gateway),
-                Arg::Text(&envelope.channel_id),
-                Arg::Int(i64::from(packet.rx_time.unwrap_or(0))),
-                // Not finite is not a reading, and JSON could not carry it anyway.
-                Arg::OptReal(
-                    packet
-                        .rx_snr
-                        .is_finite()
-                        .then_some(f64::from(packet.rx_snr)),
-                ),
-                Arg::Int(i64::from(packet.rx_rssi.unwrap_or(0))),
-                Arg::Int(i64::from(packet.hop_limit)),
-                Arg::Int(i64::from(packet.hop_start)),
-                Arg::Text(topic),
-                Arg::Int(now_us()),
-                Arg::OptInt(relay_node(packet)),
-            ],
-        )
-        .await
-        .context("storing the sighting")?;
+        // Whether this gateway's report of the packet is new: a repeated one,
+        // such as a bridge's echo or a gateway sending it again, adds nothing.
+        let new_sighting = tx
+            .execute(
+                "INSERT INTO packet_seen \
+                 (packet_id, node_id, channel, rx_time, rx_snr, rx_rssi, hop_limit, hop_start, \
+                  topic, import_time_us, relay_node) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+                 ON CONFLICT (packet_id, node_id, rx_time) DO NOTHING",
+                &[
+                    Arg::Int(packet_id),
+                    Arg::Int(gateway),
+                    Arg::Text(&envelope.channel_id),
+                    Arg::Int(i64::from(packet.rx_time.unwrap_or(0))),
+                    // Not finite is not a reading, and JSON could not carry it anyway.
+                    Arg::OptReal(
+                        packet
+                            .rx_snr
+                            .is_finite()
+                            .then_some(f64::from(packet.rx_snr)),
+                    ),
+                    Arg::Int(i64::from(packet.rx_rssi.unwrap_or(0))),
+                    Arg::Int(i64::from(packet.hop_limit)),
+                    Arg::Int(i64::from(packet.hop_start)),
+                    Arg::Text(topic),
+                    Arg::Int(now_us()),
+                    Arg::OptInt(relay_node(packet)),
+                ],
+            )
+            .await
+            .context("storing the sighting")?
+            > 0;
 
         let mut outcome = Outcome::Stored;
 
@@ -254,8 +258,9 @@ impl Store {
             .context("storing the position's precision")?;
         }
 
-        // One row per gateway that heard it, under the packet's own id.
-        if data.portnum == PortNum::TracerouteApp as i32 {
+        // One row per gateway that heard it, under the packet's own id; the
+        // Python version added one for every repeated report as well.
+        if new_sighting && data.portnum == PortNum::TracerouteApp as i32 {
             tx.execute(
                 "INSERT INTO traceroute \
                  (packet_id, route, done, gateway_node_id, import_time_us) \

@@ -342,3 +342,40 @@ async fn a_node_keeps_the_precision_of_its_latest_position() {
     store.process(topic, &report).await.unwrap();
     assert_eq!(precision().await, Some(32));
 }
+
+// A gateway's report of a traceroute, repeated (a bridge's echo, or a gateway
+// sending it again), is one sighting and one traceroute, not two; another
+// gateway's report of it is another.
+#[tokio::test]
+async fn a_repeated_traceroute_is_stored_once_per_gateway() {
+    use meshview_proto::meshtastic::{PortNum, RouteDiscovery};
+    use prost::Message;
+
+    let dir = TempDir::new().unwrap();
+    let pool = sqlite::open_for_writing(&dir.path().join("packets.db"))
+        .await
+        .unwrap();
+    let mut store = Store::new(pool.clone()).await.unwrap();
+    let route = RouteDiscovery {
+        route: vec![0xc3],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let traceroute = message(7, 0xdead_beef, PortNum::TracerouteApp as i32, route);
+
+    for topic in [
+        "msh/EU_868/2/e/LongFast/!12345678",
+        "msh/EU_868/2/e/LongFast/!12345678",
+        "msh/EU_N_868/2/e/LongFast/!12345678",
+    ] {
+        store.process(topic, &traceroute).await.unwrap();
+    }
+    let count = async |table: &str| {
+        sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    assert_eq!(count("packet_seen").await, 1);
+    assert_eq!(count("traceroute").await, 1);
+}

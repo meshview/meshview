@@ -305,6 +305,23 @@ fn messages() -> Vec<(&'static str, Opened)> {
             ),
         ),
         (
+            "traceroute answered, again",
+            message(
+                15,
+                0xd4,
+                0xa1,
+                PortNum::TracerouteApp,
+                RouteDiscovery {
+                    route: vec![0xc3],
+                    route_back: vec![0xc3],
+                    ..Default::default()
+                }
+                .encode_to_vec(),
+                gw,
+                "LongFast",
+            ),
+        ),
+        (
             "map report with an id",
             message(
                 16,
@@ -497,6 +514,14 @@ async fn the_same_messages_leave_the_same_rows_in_either_database() {
     assert!(sqlite_outcomes.contains(&Outcome::NoGateway));
     assert!(sqlite_outcomes.contains(&Outcome::BadNodeInfo));
     assert_eq!(sqlite_rows, pg_rows);
+    // A repeated report of a traceroute leaves no second row.
+    let traceroutes: Vec<_> = sqlite_rows
+        .iter()
+        .filter(|row| row.starts_with("traceroute:"))
+        .collect();
+    let mut distinct = traceroutes.clone();
+    distinct.dedup();
+    assert_eq!(traceroutes, distinct);
     // Every table has something in it, or the comparison proves little.
     for table in ["packet:", "packet_seen:", "traceroute:", "node:"] {
         assert!(
