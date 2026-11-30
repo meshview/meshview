@@ -1,4 +1,4 @@
-/* Read-only chat presentation using Meshview's existing packet API. */
+/* Read-only chat presentation using Meshview's packet and message APIs. */
 document.addEventListener('DOMContentLoaded', async () => {
     const log = document.getElementById('chat-log');
     const channel = document.getElementById('channel-filter');
@@ -36,25 +36,39 @@ document.addEventListener('DOMContentLoaded', async () => {
         const after = options.find(option => option.value > name);
         channel.insertBefore(new Option(name, name), after || null);
     }
+    // The messages shown: every text message, or, with a channel or a search
+    // on, those the server finds for them. Another filter starts them over.
     const packets = new Map();
+    let generation = 0;
     let lastTime = null;
     let paused = false;
-    let busy = false;
+    // The generation whose latest messages are being fetched, if any.
+    let busy = null;
     let loaded = false;
     let unread = 0;
     // Older messages, a page at a time, from where the first page ended.
     let olderBefore = null, olderLoading = false, olderDone = false;
-    // With a filter on, where the last search for earlier matches gave up.
-    let olderMiss = null;
     let chatLang = {};
     const colors = ['#b54136', '#2563b4', '#23824d', '#8553af', '#a65d19', '#15817b', '#b63b79'];
     const timeOf = p => Number(p.import_time_us) || Date.parse(p.import_time) * 1000 || 0;
     const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 60;
     const nodeName = p => (p.long_name || '').trim() || MeshI18n.t("Node {id}", {id: p.from_node_id});
     const packetUrl = id => `/packet/${encodeURIComponent(id)}`;
-    // Whether a message passes the channel filter and the search.
-    const matches = p => (!channel.value || (p.channel || '') === channel.value) &&
-        `${nodeName(p)} ${p.payload || ''} ${p.from_node_id} ${p.channel || ''}`.toLowerCase().includes(search.value.trim().toLowerCase());
+    const searched = () => search.value.trim();
+    const filtered = () => Boolean(channel.value || searched());
+    // A page of messages, latest first. Every text message comes from the
+    // packets, all the history there is; with a filter on, the server looks
+    // for them among the messages it keeps for that, so that a quiet channel
+    // or a rare word fills a page rather than leaving it empty.
+    function pageUrl(params) {
+        const url = new URL(filtered() ? '/api/v1/messages' : '/api/v1/packets', location.origin);
+        if (!filtered()) url.searchParams.set('portnum', '1');
+        if (channel.value) url.searchParams.set('channel', channel.value);
+        if (searched()) url.searchParams.set('search', searched());
+        url.searchParams.set('limit', '100');
+        for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+        return url;
+    }
     function setStatus(text, state) { status.textContent = text; status.dataset.state = state; }
     // Unread messages show as a count badge on the "jump to latest" button.
     function showUnread() {
@@ -69,12 +83,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     function goLatest() { log.scrollTop = log.scrollHeight; unread = 0; showUnread(); }
 
     function render(scrollToBottom = false, highlights = new Set()) {
-        const sorted = [...packets.values()].sort((a, b) => timeOf(a) - timeOf(b));
-        const visible = sorted.filter(matches);
+        const visible = [...packets.values()].sort((a, b) => timeOf(a) - timeOf(b));
         const fragment = document.createDocumentFragment();
         if (packets.size) fragment.append(olderControl());
         let lastDay = '';
-        const parents = new Map(sorted.map(p => [String(p.packet_id ?? p.id), p]));
+        const parents = new Map(visible.map(p => [String(p.packet_id ?? p.id), p]));
         for (const packet of visible) {
             const date = new Date(timeOf(packet) / 1000);
             const day = date.toLocaleDateString(MeshI18n.language, { weekday:'long', month:'long', day:'numeric', year:'numeric' });
@@ -123,7 +136,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (!visible.length) {
             const empty = document.createElement('p'); empty.className = 'chat-empty';
-            empty.textContent = packets.size ? MeshI18n.t("No messages match your filters.") : MeshI18n.t("No text messages received yet.");
+            empty.textContent = filtered() ? MeshI18n.t("No messages match your filters.") : MeshI18n.t("No text messages received yet.");
             fragment.append(empty);
         }
         const previousTop = log.scrollTop;
@@ -147,66 +160,54 @@ document.addEventListener('DOMContentLoaded', async () => {
             button.textContent = MeshI18n.t("Load earlier messages");
             button.addEventListener('click', loadOlder);
             top.append(button);
-            // Under the button, how far back the last search looked.
-            if (olderMiss !== null) {
-                const miss = document.createElement('span');
-                const date = new Date(olderMiss / 1000).toLocaleDateString(MeshI18n.language, {day:'numeric', month:'long', year:'numeric'});
-                miss.textContent = MeshI18n.t("No matches since {date}.", {date});
-                top.append(miss);
-            }
         }
         return top;
     }
 
-    // The page before the oldest message loaded, keeping in view what was. A
-    // filter can leave a page with nothing to show, so pages follow, ten at
-    // most, until one message shows or the history ends.
+    // The page before the oldest message loaded, keeping in view what was.
     async function loadOlder() {
         if (olderLoading || olderDone || !loaded) return;
+        const mine = generation;
         olderLoading = true;
-        olderMiss = null;
         render();
         try {
-            let shown = 0;
-            for (let page = 0; page < 10 && !shown && !olderDone; page++) {
-                const url = new URL('/api/v1/packets', location.origin);
-                url.searchParams.set('portnum', '1'); url.searchParams.set('limit', '100');
-                url.searchParams.set('before', olderBefore);
-                const response = await fetch(url);
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const data = await response.json();
-                if (!Array.isArray(data.packets)) throw new Error('Invalid packet response');
-                for (const packet of data.packets) {
-                    if (packets.has(String(packet.id))) continue;
-                    packets.set(String(packet.id), packet);
-                    addChannel(packet.channel);
-                    if (matches(packet)) shown++;
-                }
-                olderBefore = data.next_before ?? null;
-                olderDone = olderBefore === null;
+            const response = await fetch(pageUrl({before: olderBefore}));
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const data = await response.json();
+            if (!Array.isArray(data.packets)) throw new Error('Invalid packet response');
+            if (mine !== generation) return;
+            for (const packet of data.packets) {
+                if (packets.has(String(packet.id))) continue;
+                packets.set(String(packet.id), packet);
+                addChannel(packet.channel);
             }
-            if (!shown && !olderDone) olderMiss = olderBefore;
+            olderBefore = data.next_before ?? null;
+            olderDone = olderBefore === null;
         } catch (error) {
             console.error('Chat older:', error);
         } finally {
-            olderLoading = false;
-            const height = log.scrollHeight, top = log.scrollTop;
-            render();
-            log.scrollTop = top + log.scrollHeight - height;
+            if (mine === generation) {
+                olderLoading = false;
+                const height = log.scrollHeight, top = log.scrollTop;
+                render();
+                log.scrollTop = top + log.scrollHeight - height;
+            }
         }
     }
 
     async function fetchMessages() {
-        if (paused || busy || document.hidden) return;
-        busy = true;
+        if (paused || busy === generation || document.hidden) return;
+        const mine = busy = generation;
         try {
-            const url = new URL('/api/v1/packets', location.origin);
-            url.searchParams.set('portnum', '1'); url.searchParams.set('limit', '100');
-            if (lastTime) url.searchParams.set('since', lastTime);
-            const response = await fetch(url);
+            const response = await fetch(pageUrl(lastTime ? {since: lastTime} : {}));
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const data = await response.json();
             if (!Array.isArray(data.packets)) throw new Error('Invalid packet response');
+            // Answered for a filter that has changed since: its own fetch follows.
+            if (mine !== generation) return;
+            // Those shown until now stay until the first page for another
+            // filter arrives, rather than blinking out on every key pressed.
+            if (!loaded) packets.clear();
             const follow = !loaded || atBottom();
             const added = new Set();
             for (const packet of data.packets) {
@@ -221,10 +222,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             if (!loaded || added.size) render(follow, loaded ? added : new Set());
             if (loaded && !follow && added.size) {
-                unread += [...added].filter(id => {
-                    const p = packets.get(id);
-                    return p && matches(p);
-                }).length;
+                unread += added.size;
                 showUnread();
             }
             lastTime = data.latest_import_time || lastTime;
@@ -232,15 +230,26 @@ document.addEventListener('DOMContentLoaded', async () => {
             setStatus(paused ? MeshI18n.t("Paused") : MeshI18n.t("Live"), paused ? 'paused' : 'live');
             document.getElementById('chat-updated').textContent = MeshI18n.t("Updated {time}", {time: new Date().toLocaleTimeString(MeshI18n.language, {hour:"2-digit",minute:"2-digit"})});
         } catch (error) {
+            if (mine !== generation) return;
             console.error('Chat fetch:', error);
             if (!paused) setStatus(MeshI18n.t("Retrying…"), 'error');
             if (!loaded) log.innerHTML = `<p class="chat-empty">${MeshI18n.h("Unable to load messages. Retrying automatically…")}</p>`;
-        } finally { busy = false; }
+        } finally { if (busy === mine) busy = null; }
     }
 
-    // Another filter, another search for earlier matches.
-    channel.addEventListener('change', () => { olderMiss = null; render(true); });
-    search.addEventListener('input', () => { olderMiss = null; render(true); });
+    // Another filter, other messages: from the latest again, with what was
+    // shown kept until they arrive. A search waits for a pause in the typing.
+    function refilter() {
+        generation++;
+        lastTime = null; loaded = false;
+        olderBefore = null; olderLoading = false; olderDone = false;
+        unread = 0; showUnread();
+        if (!paused) setStatus(MeshI18n.t("Connecting…"), 'loading');
+        fetchMessages();
+    }
+    let typing = null;
+    channel.addEventListener('change', refilter);
+    search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(refilter, 300); });
     latest.addEventListener('click', goLatest);
     log.addEventListener('scroll', () => {
         if (atBottom()) { unread = 0; showUnread(); } else syncLatest();
