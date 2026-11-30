@@ -134,20 +134,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     const table = document.querySelector(".net-table");
     const more = document.getElementById("net-more");
 
-    // The tagged text messages, newest first, read backwards a page at a time.
-    // The API looks for the tag among the messages it reads, so a page can hold
-    // none of them while older ones exist: reading goes on until it is known.
+    // The tagged text messages, newest first, read backwards a page at a time:
+    // the server searches the messages it keeps for it, which are those stored
+    // since it has kept them. A search also finds a sender by its name, so only
+    // those with the tag in what they say are check-ins.
     const feed = {buffer: [], before: null, reached: Infinity, done: false};
     async function readMore() {
-        const url = new URL("/api/v1/packets", location.origin);
-        url.searchParams.set("portnum", "1");
-        url.searchParams.set("contains", netTag);
+        const url = new URL("/api/v1/messages", location.origin);
+        url.searchParams.set("search", netTag);
         url.searchParams.set("limit", "1000");
         if (feed.before !== null) url.searchParams.set("before", feed.before);
         const res = await fetch(url);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        const packets = Array.isArray(data.packets) ? data.packets : [];
+        const tag = netTag.trim().toLowerCase();
+        const packets = (Array.isArray(data.packets) ? data.packets : [])
+            .filter(packet => String(packet.payload || "").toLowerCase().includes(tag));
         feed.buffer.push(...packets);
         feed.buffer.sort((a, b) => b.import_time_us - a.import_time_us);
         if (data.next_before == null) {
