@@ -3,6 +3,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     const log = document.getElementById('chat-log');
     const channel = document.getElementById('channel-filter');
     const search = document.getElementById('chat-search');
+    // Narrow, the search asks only to search: its whole placeholder would not fit.
+    {
+        const narrow = matchMedia('(max-width: 900px)');
+        const full = search.placeholder;
+        const label = () => { search.placeholder = narrow.matches && search.dataset.short ? search.dataset.short : full; };
+        narrow.addEventListener('change', label);
+        label();
+    }
     const status = document.getElementById('chat-status');
     const pause = document.getElementById('chat-pause');
     const latest = document.getElementById('chat-latest');
