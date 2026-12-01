@@ -694,6 +694,8 @@ function renderPieChart(elId,data,name){
     if(!el) return;
     const chart=initMeshChart(el);
     const top20=prepareTopN(data,20);
+    // In a narrow card a smaller ring leaves its labels room at its sides.
+    const narrow=el.clientWidth<480;
     chart.setOption({
         backgroundColor:"#ffffff",
         tooltip:{
@@ -702,7 +704,7 @@ function renderPieChart(elId,data,name){
         series:[{
             name:name,
             type:"pie",
-            radius:["30%","70%"],
+            radius:narrow?["24%","52%"]:["30%","70%"],
             center:["50%","50%"],
             avoidLabelOverlap:true,
             itemStyle:{
@@ -714,7 +716,8 @@ function renderPieChart(elId,data,name){
                 show:true,
                 formatter:"{b}\n{d}%",
                 color:"#64748b",
-                fontSize:10
+                fontSize:10,
+                lineHeight:13
             },
             labelLine:{
                 show:true,
