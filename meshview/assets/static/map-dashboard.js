@@ -1,11 +1,5 @@
 /* UI only: reuse the map's nodes, markers, and existing API. */
 function initializeNodeExplorer() {
-    const activeSince = Date.now() - 24 * 60 * 60 * 1000;
-    if (document.getElementById('metric-nodes')) {
-        document.getElementById('metric-nodes').textContent = nodes.length.toLocaleString(MeshI18n.language);
-        document.getElementById('metric-active').textContent = nodes.filter(n => n.last_seen_us / 1000 >= activeSince).length.toLocaleString(MeshI18n.language);
-        document.getElementById('metric-gateways').textContent = nodes.filter(n => n.is_mqtt_gateway).length.toLocaleString(MeshI18n.language);
-    }
     renderNodeExplorer();
 }
 
@@ -53,19 +47,3 @@ document.getElementById('fit-network').addEventListener('click', () => {
     const points = Object.values(markerById).filter(marker => nodeLayer.hasLayer(marker)).map(marker => marker.getLatLng());
     if (points.length) map.fitBounds(L.latLngBounds(points), { padding: [35, 35], maxZoom: 13 });
 });
-
-(async () => {
-    if (!document.getElementById('metric-packets')) return;
-    try {
-        const response = await fetch('/api/v1/stats/count');
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const counts = await response.json();
-        document.getElementById('metric-packets').textContent = Number(counts.total_packets || 0).toLocaleString(MeshI18n.language);
-        document.getElementById('metric-status').removeAttribute('aria-busy');
-        document.getElementById('metric-status').textContent = MeshI18n.t("All packets in database");
-    } catch (error) {
-        document.getElementById('metric-status').removeAttribute('aria-busy');
-        document.getElementById('metric-status').textContent = MeshI18n.t("Packet totals unavailable");
-        console.error('Dashboard totals:', error);
-    }
-})();
