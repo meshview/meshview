@@ -210,7 +210,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     packetCard.innerHTML = `
         <div class="card-header">
             <span>
-                <span data-translate-lang="packet_id_label">${packetTranslations.packet_id_label || MeshI18n.t("Packet ID:")}</span>
+                <span data-translate-lang="packet_id_label">${packetTranslations.packet_id_label || MeshI18n.t("Packet ID")}</span>
                 <span class="packet-id">${p.id}</span>
             </span>
             <time>${time}</time>
@@ -218,10 +218,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         <div class="card-body">
             <dl>
-                <dt data-translate-lang="from_node">${packetTranslations.from_node || MeshI18n.t("From Node")}:</dt>
+                <dt data-translate-lang="from_node">${packetTranslations.from_node || MeshI18n.t("From Node")}</dt>
                 <dd><a href="/node/${p.from_node_id}">${fromNodeLabel}</a></dd>
 
-                <dt data-translate-lang="to_node">${packetTranslations.to_node || MeshI18n.t("To Node")}:</dt>
+                <dt data-translate-lang="to_node">${packetTranslations.to_node || MeshI18n.t("To Node")}</dt>
                 <dd>${
                     p.to_node_id === 4294967295
                         ? `<span class="to-mqtt" data-translate-lang="all_broadcast">${packetTranslations.all_broadcast || MeshI18n.t("All")}</span>`
@@ -230,25 +230,25 @@ document.addEventListener("DOMContentLoaded", async () => {
                             : `<a href="/node/${p.to_node_id}">${toNodeLabel}</a>`
                 }</dd>
 
-                <dt data-translate-lang="channel">${packetTranslations.channel || MeshI18n.t("Channel")}:</dt>
+                <dt data-translate-lang="channel">${packetTranslations.channel || MeshI18n.t("Channel")}</dt>
                 <dd>${escapeHtml(p.channel ?? "—")}</dd>
 
-                <dt data-translate-lang="port">${packetTranslations.port || MeshI18n.t("Port")}:</dt>
+                <dt data-translate-lang="port">${packetTranslations.port || MeshI18n.t("Port")}</dt>
                 <dd><span class="port-tag" style="--port-color:${(window.PORT_COLORS || {})[p.portnum] || "#6c757d"}">${PORT_NAMES[p.portnum] || MeshI18n.t("UNKNOWN APP")}</span><span class="packet-port-number">${p.portnum}</span></dd>
 
-                <dt class="is-block" data-translate-lang="raw_payload">${packetTranslations.raw_payload || MeshI18n.t("From Raw Payload")}:</dt>
+                <dt class="is-block" data-translate-lang="raw_payload">${packetTranslations.raw_payload || MeshI18n.t("From Raw Payload")}</dt>
                 <dd class="is-block"><pre>${escapeHtml(p.payload ?? "—")}</pre></dd>
 
                 ${
                     telemetryExtras.length
-                    ? `<dt class="is-block" data-translate-lang="decoded_telemetry">${packetTranslations.decoded_telemetry || MeshI18n.t("Decoded Telemetry")}:</dt>
+                    ? `<dt class="is-block" data-translate-lang="decoded_telemetry">${packetTranslations.decoded_telemetry || MeshI18n.t("Decoded Telemetry")}</dt>
                        <dd class="is-block"><pre>${escapeHtml(telemetryExtras.join("\n"))}</pre></dd>`
                     : ""
                 }
 
                 ${
                     lat && lon
-                    ? `<dt data-translate-lang="location">${packetTranslations.location || MeshI18n.t("Location")}:</dt>
+                    ? `<dt data-translate-lang="location">${packetTranslations.location || MeshI18n.t("Location")}</dt>
                        <dd class="packet-location">${lat.toFixed(6)}, ${lon.toFixed(6)}</dd>`
                     : ""
                 }
