@@ -75,9 +75,10 @@ const PAGES: [(&str, bool); 14] = [
     ("traceroute.html", false),
 ];
 
-/// Where each page is served, as in the Python version; the node page,
-/// `/node/{id}`, is [`node_page`].
-const ROUTES: [(&str, &str); 16] = [
+/// Where each page is served, as in the Python version; the node and packet
+/// pages, which are a 404 when there is no such node or packet, are
+/// [`node_page`] and [`packet_page`].
+const ROUTES: [(&str, &str); 15] = [
     ("/", "index.html"),
     ("/index", "index.html"),
     ("/index.html", "index.html"),
@@ -90,7 +91,6 @@ const ROUTES: [(&str, &str); 16] = [
     ("/nodegraph", "nodegraph.html"),
     ("/top", "top.html"),
     ("/stats", "stats.html"),
-    ("/packet/{id}", "packet.html"),
     ("/traceroute/{id}", "traceroute.html"),
     ("/reliability/{id}", "reliability.html"),
     ("/radio/{id}", "radio.html"),
@@ -231,11 +231,15 @@ fn tera(config: &Config, code: &str) -> anyhow::Result<Tera> {
     globals.insert("dashboard", &false);
     globals.insert("error_message", "");
     globals.insert("error_details", "");
+    globals.insert("error_text", "");
     Ok(tera)
 }
 
 /// Every page, rendered, by template.
 struct Rendered {
+    /// The 404 of a node, and of a packet, that are not there.
+    node_not_found: Arc<str>,
+    packet_not_found: Arc<str>,
     pages: HashMap<&'static str, Arc<str>>,
     node: NodePage,
     not_found: Arc<str>,
@@ -331,20 +335,44 @@ fn node_preview(node: &Node) -> (String, String) {
     (title, description)
 }
 
-/// `/node/{id}`: the node page, with the node's preview when it is known.
-async fn node_page(state: &AppState, page: &NodePage, id: &str) -> String {
-    let (Ok(node_id), Some(reader)) = (id.parse::<i64>(), state.reader.get()) else {
-        return page.plain.to_string();
+/// `/node/{id}`: the node page, with the node's preview when it is known, or
+/// a 404 when there is no such node. While the database cannot be asked, the
+/// page, which asks for itself.
+async fn node_page(state: &AppState, pages: &Rendered, id: &str) -> Response {
+    let Ok(node_id) = id.parse::<i64>() else {
+        return not_found(&pages.node_not_found);
+    };
+    let Some(reader) = state.reader.get() else {
+        return Html(pages.node.plain.to_string()).into_response();
     };
     match reader.node(node_id).await {
         Ok(Some(node)) => {
             let (title, description) = node_preview(&node);
-            page.with(&title, &description)
+            Html(pages.node.with(&title, &description)).into_response()
         }
-        Ok(None) => page.plain.to_string(),
+        Ok(None) => not_found(&pages.node_not_found),
         Err(error) => {
             tracing::warn!("looking up node {node_id} for its page's preview: {error:#}");
-            page.plain.to_string()
+            Html(pages.node.plain.to_string()).into_response()
+        }
+    }
+}
+
+/// `/packet/{id}`: the packet page, or a 404 when there is no such packet.
+async fn packet_page(state: &AppState, pages: &Rendered, id: &str) -> Response {
+    let page = || Html(pages.pages["packet.html"].to_string()).into_response();
+    let Ok(packet_id) = id.parse::<i64>() else {
+        return not_found(&pages.packet_not_found);
+    };
+    let Some(reader) = state.reader.get() else {
+        return page();
+    };
+    match reader.packet(packet_id).await {
+        Ok(Some(_)) => page(),
+        Ok(None) => not_found(&pages.packet_not_found),
+        Err(error) => {
+            tracing::warn!("looking up packet {packet_id} for its page: {error:#}");
+            page()
         }
     }
 }
@@ -467,18 +495,44 @@ fn render(config: &Config, code: &str) -> anyhow::Result<Rendered> {
         .context("rendering node.html for a node's preview")?;
     let marked = translate_marked(&marked, &catalog);
     let node = NodePage::new(Arc::clone(&pages["node.html"]), &marked)?;
-    let mut context = Context::new();
-    context.insert("error_message", "Page not found");
-    let not_found = tera
-        .render("error.html", &context)
-        .map_err(|e| anyhow!("{e}"))
-        .context("rendering error.html")?;
+    let error = |message: &str, text: &str| -> anyhow::Result<Arc<str>> {
+        let mut context = Context::new();
+        context.insert("error_message", message);
+        context.insert("error_text", text);
+        let html = tera
+            .render("error.html", &context)
+            .map_err(|e| anyhow!("{e}"))
+            .context("rendering error.html")?;
+        Ok(Arc::from(html))
+    };
+    let mut messages = ERROR_MESSAGES.iter();
+    let mut next = || {
+        let (message, text) = messages.next().expect("one for each page");
+        error(message, text)
+    };
     Ok(Rendered {
         pages,
         node,
-        not_found: Arc::from(not_found),
+        not_found: next()?,
+        node_not_found: next()?,
+        packet_not_found: next()?,
     })
 }
+
+/// What the 404s say: a page, a node and a packet that are not there. Their
+/// words come from the code, not a template, so a test holds them to the
+/// catalogs.
+const ERROR_MESSAGES: [(&str, &str); 3] = [
+    ("Page not found", ""),
+    (
+        "Node not found",
+        "This node was never heard, or has been cleaned up.",
+    ),
+    (
+        "Packet not found",
+        "This packet was never heard, or has been cleaned up.",
+    ),
+];
 
 fn not_found(page: &Arc<str>) -> Response {
     (StatusCode::NOT_FOUND, Html(page.to_string())).into_response()
@@ -601,7 +655,18 @@ pub fn router(config: &Config) -> anyhow::Result<Router<AppState>> {
             move |AxumState(state): AxumState<AppState>,
                   Path(id): Path<String>,
                   headers: HeaderMap| async move {
-                Html(node_page(&state, &pages.pick(&headers).node, &id).await)
+                node_page(&state, pages.pick(&headers), &id).await
+            },
+        ),
+    );
+    let pages = Arc::clone(&localized);
+    router = router.route(
+        "/packet/{id}",
+        get(
+            move |AxumState(state): AxumState<AppState>,
+                  Path(id): Path<String>,
+                  headers: HeaderMap| async move {
+                packet_page(&state, pages.pick(&headers), &id).await
             },
         ),
     );
@@ -817,6 +882,25 @@ mod tests {
         assert!(plain.contains(r#"<meta property="og:image:width" content="1200">"#));
         assert!(page.contains(r#"<meta name="twitter:card" content="summary">"#));
         assert!(page.contains(r#"<meta property="og:image:width" content="600">"#));
+    }
+
+    /// The 404s' words, which come from the code, are in every catalog.
+    #[test]
+    fn the_not_found_pages_are_translated() {
+        for code in ["en", "es"] {
+            let ui = lang::merged(code)["ui"].clone();
+            for (message, text) in ERROR_MESSAGES {
+                for words in [message, text].into_iter().filter(|w| !w.is_empty()) {
+                    assert!(
+                        ui.get(words).is_some(),
+                        "assets/lang/{code}.json ui lacks {words:?}"
+                    );
+                }
+            }
+        }
+        let rendered = render(&Config::default(), "es").unwrap();
+        assert!(rendered.node_not_found.contains("Nodo no encontrado"));
+        assert!(rendered.not_found.contains("Página no encontrada"));
     }
 
     #[test]

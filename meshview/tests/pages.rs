@@ -272,3 +272,49 @@ async fn the_coverage_help_comes_with_the_node_page() {
         StatusCode::NOT_FOUND
     );
 }
+
+/// A node or a packet that is not there is a 404, said in the visitor's
+/// language; one that is, its page. Without a database to ask, the page.
+#[tokio::test]
+async fn a_node_or_packet_not_there_is_a_404() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let pool = meshview::db::sqlite::open_for_writing(&dir.path().join("packets.db"))
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO node (id, node_id) VALUES ('!000004d2', 1234)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO packet (id, portnum, import_time_us) VALUES (77, 1, 1)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let state = AppState::new(
+        Arc::new(Readiness::new([CHECK_DATABASE])),
+        Config::default(),
+    );
+    let _ = state.reader.set(meshview::db::Reader::new(pool.clone()));
+    let app = web::router(Role::Serve, state);
+    let es = [(header::ACCEPT_LANGUAGE, "es")];
+
+    for (path, status) in [
+        ("/node/1234", StatusCode::OK),
+        ("/packet/77", StatusCode::OK),
+        ("/node/4321", StatusCode::NOT_FOUND),
+        ("/node/abc", StatusCode::NOT_FOUND),
+        ("/packet/78", StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(get(&app, path, &es).await.status(), status, "{path}");
+    }
+    assert!(
+        text(get(&app, "/node/4321", &es).await)
+            .await
+            .contains("Nodo no encontrado")
+    );
+    assert!(
+        text(get(&app, "/packet/78", &es).await)
+            .await
+            .contains("Paquete no encontrado")
+    );
+    pool.close().await;
+}
