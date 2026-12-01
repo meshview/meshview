@@ -25,9 +25,16 @@ pub struct Version {
     /// answer `/version` too. The Python version does not give it.
     #[schema(example = "rust")]
     pub flavor: &'static str,
+    /// The mesh network it reads, always `meshtastic`: Meshview reads
+    /// Meshtastic and Meshview Core, MeshCore, which answers `meshcore`.
+    #[schema(example = "meshtastic")]
+    pub network: &'static str,
 }
 
 pub const REVISION: &str = env!("MESHVIEW_GIT_REVISION");
+
+/// What `network` says: the mesh network this reads.
+pub const NETWORK: &str = "meshtastic";
 
 /// What `flavor` says. A token for clients to compare, not a name to show.
 pub const FLAVOR: &str = "rust";
@@ -44,6 +51,7 @@ pub fn current() -> Version {
             &REVISION[..REVISION.len().min(7)]
         },
         flavor: FLAVOR,
+        network: NETWORK,
     }
 }
 
