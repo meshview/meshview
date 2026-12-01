@@ -70,9 +70,9 @@ pub enum Coverage {
         #[schema(example = -120.0)]
         threshold_dbm: f64,
         /// `[latitude, longitude]` in degrees: for each bearing, every 5°,
-        /// the furthest point that reaches the threshold. Bearings where none
-        /// does are left out, and the first point is not repeated at the end:
-        /// it is not a closed GeoJSON polygon.
+        /// the furthest point that reaches the threshold; none when nowhere
+        /// does. The first point is not repeated at the end: it is not a
+        /// closed GeoJSON polygon.
         #[schema(value_type = Vec<Vec<f64>>, example = json!([[42.9581, -8.4], [42.958, -8.3934]]))]
         perimeter: Vec<(f64, f64)>,
     },

@@ -140,35 +140,32 @@ fn distances(radio: &Radio) -> impl Iterator<Item = f64> + '_ {
 pub fn heatmap(radio: &Radio) -> Vec<(f64, f64, f64)> {
     let mut points = Vec::new();
     for distance in distances(radio) {
+        // The same at every bearing: the model knows no terrain.
+        let Some(dbm) = received_dbm(radio, distance) else {
+            continue;
+        };
         for bearing in (0..360).step_by(BEARING_STEP_DEG) {
             let (lat, lon) = destination_point(radio.lat, radio.lon, bearing as f64, distance);
-            if let Some(dbm) = received_dbm(radio, distance) {
-                points.push((lat, lon, dbm));
-            }
+            points.push((lat, lon, dbm));
         }
     }
     points
 }
 
 /// For each bearing, the furthest point sampled where the power still reaches
-/// `threshold_dbm`; bearings where it reaches nowhere are left out.
+/// `threshold_dbm`; none when it reaches nowhere. The model knows no terrain,
+/// so that distance is the same at every bearing.
 pub fn perimeter(radio: &Radio, threshold_dbm: f64) -> Vec<(f64, f64)> {
-    let mut perimeter = Vec::new();
-    for bearing in (0..360).step_by(BEARING_STEP_DEG) {
-        let mut last = None;
-        for distance in distances(radio) {
-            if received_dbm(radio, distance).is_some_and(|dbm| dbm >= threshold_dbm) {
-                last = Some(destination_point(
-                    radio.lat,
-                    radio.lon,
-                    bearing as f64,
-                    distance,
-                ));
-            }
-        }
-        perimeter.extend(last);
-    }
-    perimeter
+    let Some(reach) = distances(radio)
+        .filter(|&distance| received_dbm(radio, distance).is_some_and(|dbm| dbm >= threshold_dbm))
+        .last()
+    else {
+        return Vec::new();
+    };
+    (0..360)
+        .step_by(BEARING_STEP_DEG)
+        .map(|bearing| destination_point(radio.lat, radio.lon, bearing as f64, reach))
+        .collect()
 }
 
 #[cfg(test)]
@@ -211,6 +208,8 @@ mod tests {
     #[test]
     fn the_outline_has_a_point_a_bearing() {
         assert_eq!(perimeter(&radio(), -120.0).len(), 72);
+        // Nowhere reaches a threshold above what is sent.
+        assert!(perimeter(&radio(), -1.0).is_empty());
     }
 
     #[test]

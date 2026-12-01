@@ -368,7 +368,7 @@
   "`YYYY-MM-DD HH:00` or `YYYY-MM-DD`, in UTC.": "`YYYY-MM-DD HH:00` o `YYYY-MM-DD`, en UTC.",
   "`[cleanup]`, every value a string, as in the Python version.": "`[cleanup]`, con todos los valores como cadenas, como en la versión de Python.",
   "`[latitude, longitude, received_power_dbm]`, latitude and longitude in degrees, by distance and then bearing.": "`[latitude, longitude, received_power_dbm]`, latitud y longitud en grados, por distancia y después por rumbo.",
-  "`[latitude, longitude]` in degrees: for each bearing, every 5°, the furthest point that reaches the threshold. Bearings where none does are left out, and the first point is not repeated at the end: it is not a closed GeoJSON polygon.": "`[latitude, longitude]` en grados: para cada rumbo, cada 5°, el punto más lejano que alcanza el umbral. Se omiten los rumbos en los que ninguno lo alcanza, y el primer punto no se repite al final: no es un polígono GeoJSON cerrado.",
+  "`[latitude, longitude]` in degrees: for each bearing, every 5°, the furthest point that reaches the threshold; none when nowhere does. The first point is not repeated at the end: it is not a closed GeoJSON polygon.": "`[latitude, longitude]` en grados: para cada rumbo, cada 5°, el punto más lejano que alcanza el umbral; ninguno cuando no se alcanza en ninguna parte. El primer punto no se repite al final: no es un polígono GeoJSON cerrado.",
   "`[site]`, as the pages read it.": "`[site]`, tal como lo leen las páginas.",
   "`[site]`, with the map's tiles resolved.": "`[site]`, con las teselas del mapa resueltas.",
   "`before` or `packet_id` is not a number": "`before` o `packet_id` no es un número",
