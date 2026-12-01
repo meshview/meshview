@@ -9,6 +9,7 @@
 //! connection from answering the broker's keep-alives, which would cost a
 //! reconnection and every message sent in the meantime.
 
+pub mod eyeballs;
 pub mod keys;
 pub mod opened;
 pub mod store;
@@ -143,7 +144,8 @@ impl Settings {
         })
     }
 
-    fn options(&self) -> Result<MqttOptions> {
+    /// The client's options, through the proxy at `proxy` when there is one.
+    fn options(&self, proxy: Option<std::net::SocketAddr>) -> Result<MqttOptions> {
         // A client id of its own every start, as the Python version: two
         // ingesters with the same one would keep throwing each other off.
         let id = RandomState::new().hash_one(Instant::now()) as u16;
@@ -160,6 +162,14 @@ impl Settings {
             options.set_transport(Transport::tls_with_config(TlsConfiguration::Rustls(
                 Arc::new(tls.client_config()?),
             )));
+        }
+        if let Some(proxy) = proxy {
+            options.set_proxy(rumqttc::Proxy {
+                ty: rumqttc::ProxyType::Http,
+                auth: rumqttc::ProxyAuth::None,
+                addr: proxy.ip().to_string(),
+                port: proxy.port(),
+            });
         }
         Ok(options)
     }
@@ -221,7 +231,12 @@ pub async fn run(
         keyring.len() - 1
     );
 
-    let (client, mut events) = AsyncClient::new(settings.options()?, 64);
+    // Every connection goes through this, so that the broker is reached at
+    // whichever of its addresses answers first; see `eyeballs`.
+    let proxy = eyeballs::start(&settings.server, settings.port)
+        .await
+        .context("starting the connection helper")?;
+    let (client, mut events) = AsyncClient::new(settings.options(Some(proxy.addr))?, 64);
     let (queue, backlog) = mpsc::channel(BACKLOG);
     let mut writer = tokio::spawn(store_messages(
         backlog,
@@ -453,7 +468,7 @@ mod tests {
         let settings = Settings::from_config(&config).unwrap();
 
         assert_eq!(settings.port, DEFAULT_TLS_PORT);
-        assert!(settings.options().is_ok());
+        assert!(settings.options(None).is_ok());
     }
 
     #[test]
