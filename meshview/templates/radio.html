@@ -33,8 +33,13 @@
 .mesh-data-page .mesh-content .series-tools > button:hover { color:var(--mesh-primary); }
 #neighbor_chart_container .chart-hint { margin:0; padding:0 20px 16px; }
 /* A relay is a byte, and the nodes it may be. */
-.relay-byte { display:inline-block; min-width:2.6em; padding:1px 6px; border-radius:var(--mesh-radius-xs); background:var(--mesh-soft); color:var(--mesh-text); font:600 12px ui-monospace,Consolas,monospace; text-align:center; }
-.relay-candidates { white-space:normal; }
+.relay-line { display:flex; align-items:baseline; gap:8px; min-width:0; }
+.relay-byte { flex:none; display:inline-block; min-width:2.6em; padding:1px 6px; border-radius:var(--mesh-radius-xs); background:var(--mesh-soft); color:var(--mesh-text); font:600 12px ui-monospace,Consolas,monospace; text-align:center; }
+.relay-candidates { flex:1; min-width:0; white-space:normal; }
+/* One node: its name gives way, ending in an ellipsis, before the count. */
+.relay-only { display:flex; min-width:0; }
+.relay-only .relay-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.relay-only .relay-direct { flex:none; white-space:pre; }
 .relay-candidates > a + a::before { content:" · "; color:var(--mesh-muted); }
 .relay-direct { color:var(--mesh-muted); font-size:12px; }
 .relay-none { color:var(--mesh-muted); }
@@ -50,7 +55,8 @@
 @media(max-width:700px) {
   #neighbor_chart_container .chart-hint { padding:0 12px 12px; }
   .signal-table tbody tr { touch-action:manipulation; }
-  .relay-candidates { margin-top:2px; }
+  /* No wider than the screen, so that a long relay name ends in an ellipsis. */
+  .relay-candidates { contain:inline-size; }
   .radio-map { height:340px; }
   .radio-map-legend { padding:10px 12px; gap:6px 14px; }
   .radio-map-note { padding:0 12px 10px; }
@@ -577,7 +583,15 @@ function relayRow(relay) {
         }
     } else {
         for (const candidate of relay.candidates) {
-            const link = nodeAnchor(candidate.node_id, nodeLabel(candidate, candidate.node_id));
+            const link = nodeAnchor(candidate.node_id, "");
+            const name = document.createElement("span");
+            name.className = "relay-name";
+            name.textContent = nodeLabel(candidate, candidate.node_id);
+            link.append(name);
+            if (relay.candidates.length === 1) {
+                link.classList.add("relay-only");
+                link.title = name.textContent;
+            }
             const direct = document.createElement("span");
             direct.className = "relay-direct";
             direct.textContent = " " + MeshI18n.t("({n} direct)", {n: candidate.direct_packets});
@@ -591,7 +605,10 @@ function relayRow(relay) {
             candidates.append(shared);
         }
     }
-    cell.replaceChildren(byte, candidates);
+    const line = document.createElement("div");
+    line.className = "relay-line";
+    line.append(byte, candidates);
+    cell.replaceChildren(line);
     return row;
 }
 
