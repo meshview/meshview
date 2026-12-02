@@ -9,20 +9,17 @@
 //! connection from answering the broker's keep-alives, which would cost a
 //! reconnection and every message sent in the meantime.
 
-pub mod eyeballs;
 pub mod keys;
 pub mod opened;
 pub mod store;
 
-use crate::config::Config;
+use crate::config::{Config, Protocol};
 use crate::state::{CHECK_MQTT, Readiness};
 use anyhow::{Context, Result, bail};
+use bytes::Bytes;
 use keys::Keyring;
+use lora_mqtt::{Broker, Event, Options, Version};
 use opened::{NotOpened, Opened};
-use rumqttc::v5::mqttbytes::QoS;
-use rumqttc::v5::mqttbytes::v5::Packet;
-use rumqttc::v5::{AsyncClient, ConnectionError, Event, MqttOptions, StateError};
-use rumqttc::{Outgoing, TlsConfiguration, Transport};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use rustls::{ClientConfig, RootCertStore};
@@ -39,9 +36,6 @@ use tracing::{debug, error, info, warn};
 const DEFAULT_PORT: u16 = 1883;
 const DEFAULT_TLS_PORT: u16 = 8883;
 
-/// How long the broker gets to hear that this client is leaving.
-const DISCONNECT_GRACE: Duration = Duration::from_secs(1);
-
 /// How long to wait before connecting again after losing the broker, at first;
 /// each failure in a row doubles it, up to the longest.
 const RECONNECT_DELAY: Duration = Duration::from_secs(1);
@@ -55,11 +49,10 @@ const GOOD_CONNECTION: Duration = Duration::from_secs(60);
 /// What paho, under the Python version, asks the broker for.
 const KEEP_ALIVE: Duration = Duration::from_secs(60);
 
-/// The largest message the broker may send. Far beyond any real packet, which
-/// the store refuses past a kilobyte anyway. It goes to the broker as MQTT 5's
-/// maximum packet size, so that the broker drops a larger message rather than
-/// sending it: one that arrived anyway would break the connection, as the
-/// client cannot skip it, and a retained one every reconnection after.
+/// The largest message taken from the broker. Far beyond any real packet,
+/// which the store refuses past a kilobyte anyway. MQTT 5 tells the broker,
+/// which then drops a larger message rather than sending it; in MQTT 3.1.1 one
+/// that arrives is skipped.
 const MAX_INCOMING: u32 = 64 * 1024;
 
 /// Messages waiting to be stored before new ones are dropped. At the few a
@@ -75,6 +68,7 @@ const REPORT_EVERY: u64 = 10_000;
 pub struct Settings {
     pub server: String,
     pub port: u16,
+    pub protocol: Protocol,
     pub username: Option<String>,
     pub password: Option<String>,
     pub topics: Vec<String>,
@@ -135,6 +129,7 @@ impl Settings {
         Ok(Self {
             server,
             port,
+            protocol: mqtt.protocol,
             username: text(&mqtt.username),
             password: text(&mqtt.password),
             topics: mqtt.topics.clone(),
@@ -144,34 +139,35 @@ impl Settings {
         })
     }
 
-    /// The client's options, through the proxy at `proxy` when there is one.
-    fn options(&self, proxy: Option<std::net::SocketAddr>) -> Result<MqttOptions> {
+    /// Where the broker is, and how it is reached.
+    fn broker(&self) -> Result<Broker> {
+        let mut broker = Broker::new(self.server.clone(), self.port);
+        if let Some(tls) = &self.tls {
+            broker = broker.tls(Arc::new(tls.client_config()?));
+        }
+        Ok(broker)
+    }
+
+    /// How to connect, in the version asked for.
+    fn options(&self, version: Version) -> Options {
         // A client id of its own every start, as the Python version: two
         // ingesters with the same one would keep throwing each other off.
         let id = RandomState::new().hash_one(Instant::now()) as u16;
-        let mut options = MqttOptions::new(format!("meshview-{id}"), &self.server, self.port);
+        let mut options = Options::new(format!("meshview-{id}"));
+        options.version = version;
+        options.username = self.username.clone();
+        options.password = self.password.clone();
+        options.keep_alive = KEEP_ALIVE;
+        options.max_packet = MAX_INCOMING;
         options
-            .set_keep_alive(KEEP_ALIVE)
-            .set_clean_start(true)
-            .set_max_packet_size(Some(MAX_INCOMING));
+    }
+}
 
-        if let Some(username) = &self.username {
-            options.set_credentials(username, self.password.as_deref().unwrap_or(""));
-        }
-        if let Some(tls) = &self.tls {
-            options.set_transport(Transport::tls_with_config(TlsConfiguration::Rustls(
-                Arc::new(tls.client_config()?),
-            )));
-        }
-        if let Some(proxy) = proxy {
-            options.set_proxy(rumqttc::Proxy {
-                ty: rumqttc::ProxyType::Http,
-                auth: rumqttc::ProxyAuth::None,
-                addr: proxy.ip().to_string(),
-                port: proxy.port(),
-            });
-        }
-        Ok(options)
+/// The other version, for a broker that has not taken one.
+fn other(version: Version) -> Version {
+    match version {
+        Version::V5 => Version::V311,
+        Version::V311 => Version::V5,
     }
 }
 
@@ -231,12 +227,6 @@ pub async fn run(
         keyring.len() - 1
     );
 
-    // Every connection goes through this, so that the broker is reached at
-    // whichever of its addresses answers first; see `eyeballs`.
-    let proxy = eyeballs::start(&settings.server, settings.port)
-        .await
-        .context("starting the connection helper")?;
-    let (client, mut events) = AsyncClient::new(settings.options(Some(proxy.addr))?, 64);
     let (queue, backlog) = mpsc::channel(BACKLOG);
     let mut writer = tokio::spawn(store_messages(
         backlog,
@@ -256,84 +246,94 @@ pub async fn run(
         }
     );
 
+    // With `auto`, MQTT 5 until the broker has taken one or the other; then
+    // that one for good.
+    let mut version = match settings.protocol {
+        Protocol::V311 => Version::V311,
+        Protocol::Auto | Protocol::V5 => Version::V5,
+    };
+    let mut settled = settings.protocol != Protocol::Auto;
+    let broker = settings.broker()?;
+
     let mut dropped: u64 = 0;
     let mut delay: Option<Duration> = None;
-    let mut connected_at: Option<Instant> = None;
-    // Until the broker first accepts the connection, and said once.
-    let mut may_not_speak_mqtt_5 = true;
-    loop {
-        let event = tokio::select! {
-            event = events.poll() => event,
+    'connecting: loop {
+        let options = settings.options(version);
+        let connected = tokio::select! {
+            connected = lora_mqtt::connect(&broker, &options) => connected,
             _ = stopping.wait_for(|stop| *stop) => break,
         };
-
-        match event {
-            Ok(Event::Incoming(Packet::ConnAck(_))) => {
+        let (error, lasted) = match connected {
+            Ok(mut client) => {
                 info!(
-                    "Connected to MQTT broker at {}:{}",
+                    "Connected to MQTT broker at {}:{} with {version}",
                     settings.server, settings.port
                 );
+                settled = true;
                 // A clean session forgets what it subscribed to, so every
                 // connection subscribes again.
                 for topic in &settings.topics {
                     info!("Subscribing to: {topic}");
-                    if let Err(e) = client.try_subscribe(topic.as_str(), QoS::AtMostOnce) {
+                    if let Err(e) = client.subscribe(topic) {
                         error!("could not subscribe to {topic}: {e}");
                     }
                 }
                 readiness.set(CHECK_MQTT, true);
-                connected_at = Some(Instant::now());
-                may_not_speak_mqtt_5 = false;
-            }
-            Ok(Event::Incoming(Packet::Publish(publish))) => {
-                // MQTT 5 sends the topic as bytes; a name that is not text is
-                // no topic a Meshtastic gateway would publish to.
-                let Ok(topic) = String::from_utf8(publish.topic.to_vec()) else {
-                    debug!("a message on a topic that is not UTF-8 skipped");
-                    continue;
-                };
-                if queue.try_send((topic, publish.payload)).is_err() {
-                    dropped += 1;
-                    if dropped.is_power_of_two() {
-                        warn!("the database is not keeping up: {dropped} messages dropped so far");
+                let connected_at = Instant::now();
+                let error = loop {
+                    let event = tokio::select! {
+                        event = client.next() => Some(event),
+                        _ = stopping.wait_for(|stop| *stop) => None,
+                    };
+                    let Some(event) = event else {
+                        readiness.set(CHECK_MQTT, false);
+                        client.disconnect().await;
+                        break 'connecting;
+                    };
+                    match event {
+                        Ok(Event::Message(message)) => {
+                            let message = (message.topic, Bytes::from(message.payload));
+                            if queue.try_send(message).is_err() {
+                                dropped += 1;
+                                if dropped.is_power_of_two() {
+                                    warn!(
+                                        "the database is not keeping up: {dropped} messages dropped so far"
+                                    );
+                                }
+                            }
+                        }
+                        Ok(Event::Refused { topic, reason }) => {
+                            error!("the broker refused the subscription to {topic}: {reason}");
+                        }
+                        Ok(_) => {}
+                        Err(e) => break e,
                     }
-                }
-            }
-            Ok(_) => {}
-            Err(e) => {
+                };
                 readiness.set(CHECK_MQTT, false);
-                let wait = next_delay(delay, connected_at.take().map(|at| at.elapsed()));
-                delay = Some(wait);
-                error!("MQTT error: {e}, reconnecting in {}s...", wait.as_secs());
-                if may_not_speak_mqtt_5 && hangs_up_on_mqtt_5(&e) {
-                    may_not_speak_mqtt_5 = false;
-                    warn!(
-                        "the broker closed the connection without accepting it, as one that \
-                         does not speak MQTT 5 does: Meshview needs a broker that speaks MQTT 5"
-                    );
-                }
-                tokio::select! {
-                    _ = tokio::time::sleep(wait) => {}
-                    _ = stopping.wait_for(|stop| *stop) => break,
-                }
+                (error, Some(connected_at.elapsed()))
             }
+            Err(e) => (e, None),
+        };
+
+        let wait = next_delay(delay, lasted);
+        delay = Some(wait);
+        error!(
+            "MQTT error: {error}, reconnecting in {}s...",
+            wait.as_secs()
+        );
+        // A broker that has never taken this version may take the other: some
+        // refuse MQTT 5, a few only speak it.
+        if !settled {
+            let other = other(version);
+            info!("The broker has not taken {version} yet; trying {other}");
+            version = other;
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = stopping.wait_for(|stop| *stop) => break,
         }
     }
-
-    // Tell the broker, which takes driving the connection a little longer: a
-    // disconnect that is only queued is never sent.
     readiness.set(CHECK_MQTT, false);
-    if client.try_disconnect().is_ok() {
-        let _ = tokio::time::timeout(DISCONNECT_GRACE, async {
-            loop {
-                match events.poll().await {
-                    Ok(Event::Outgoing(Outgoing::Disconnect)) | Err(_) => break,
-                    Ok(_) => {}
-                }
-            }
-        })
-        .await;
-    }
 
     // What has arrived is stored, as long as that does not take longer than a
     // container runtime would wait.
@@ -351,16 +351,6 @@ pub async fn run(
     Ok(())
 }
 
-/// Whether a failure to connect looks like a broker that does not speak MQTT
-/// 5: it answers in a protocol the client does not read, and hangs up, which
-/// is all the client can tell.
-fn hangs_up_on_mqtt_5(error: &ConnectionError) -> bool {
-    matches!(
-        error,
-        ConnectionError::MqttState(StateError::ConnectionAborted)
-    )
-}
-
 /// How long to wait after a failure, given the wait before it, if there was
 /// one, and how long the connection lasted, if there was one: the first wait
 /// for the first failure and after a connection that lasted, twice the last
@@ -376,7 +366,7 @@ fn next_delay(last: Option<Duration>, lasted: Option<Duration>) -> Duration {
 
 /// Opens and stores what the connection hands over, one message at a time.
 async fn store_messages(
-    mut backlog: mpsc::Receiver<(String, bytes::Bytes)>,
+    mut backlog: mpsc::Receiver<(String, Bytes)>,
     keyring: Keyring,
     skip: HashSet<u32>,
     mut store: Store,
@@ -468,7 +458,7 @@ mod tests {
         let settings = Settings::from_config(&config).unwrap();
 
         assert_eq!(settings.port, DEFAULT_TLS_PORT);
-        assert!(settings.options(None).is_ok());
+        assert!(settings.broker().is_ok());
     }
 
     #[test]

@@ -212,6 +212,19 @@ impl Default for Site {
     }
 }
 
+/// Which MQTT to speak.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Protocol {
+    /// MQTT 5 first, and 3.1.1 when the broker does not take it.
+    #[default]
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "5")]
+    V5,
+    #[serde(rename = "3.1.1")]
+    V311,
+}
+
 /// `[mqtt]`: the broker to read the mesh from.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -219,6 +232,8 @@ pub struct Mqtt {
     pub server: String,
     /// 1883, or 8883 with TLS, when not given.
     pub port: Option<u16>,
+    /// New in Meshview, which the Python version spoke 3.1.1 only.
+    pub protocol: Protocol,
     pub topics: Vec<String>,
     pub username: String,
     pub password: String,
@@ -748,6 +763,14 @@ mod tests {
         assert!(Config::parse("[sitte]\ntitle = \"x\"\n").is_err());
         assert!(Config::parse("[server]\nport = \"8081\"\n").is_err());
         assert!(Config::parse("[server]\nport = 70000\n").is_err());
+        assert!(Config::parse("[mqtt]\nprotocol = \"4\"\n").is_err());
+        assert_eq!(
+            Config::parse("[mqtt]\nprotocol = \"3.1.1\"\n")
+                .unwrap()
+                .mqtt
+                .protocol,
+            Protocol::V311
+        );
     }
 
     #[test]

@@ -28,14 +28,15 @@ log = "0.4"
 meshview-proto = { path = "../meshview-proto" }
 # The radio propagation model behind the predicted coverage.
 longley-rice = "0.1"
+# The MQTT client, with TLS through rustls but with no crypto provider chosen
+# there.
+lora-mqtt = "0.1"
 prost.workspace = true
 # To search names literally, in any case, with sqlx's REGEXP on SQLite.
 regex = "1"
-# TLS through rustls, but with no crypto provider chosen here: its default is
-# aws-lc, which wants cmake and a C toolchain to cross compile. `ring` is chosen
-# below instead, as tocata does.
-rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider", "proxy"] }
 rust-embed = { version = "8", features = ["mime-guess"] }
+# Its default crypto provider is aws-lc, which wants cmake and a C toolchain to
+# cross compile; `ring` instead, as tocata does.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

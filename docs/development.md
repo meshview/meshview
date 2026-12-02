@@ -14,7 +14,7 @@ do, and in a crate of their own they are built once and left alone.
 | `meshview/migrations/sqlite/`, `meshview/migrations/postgres/` | The migrations of each database, compiled into the binary. |
 | `meshview/templates/` | The web pages' templates, Tera 2. See [The web pages](#the-web-pages). |
 | `meshview/assets/` | What the web side serves and is built into the binary: the pages' files under `static/`, the translation catalogs under `lang/`, and the API reference's introduction (`api/intro.md`) and translations (`api-lang/`). |
-| `meshview/src/ingest/` | MQTT ingestion: the connection (`mod.rs`), keys and decryption (`keys.rs`), opening a message (`opened.rs`) and storing it (`store.rs`). |
+| `meshview/src/ingest/` | MQTT ingestion: the connection (`mod.rs`, through the lora-mqtt crate), keys and decryption (`keys.rs`), opening a message (`opened.rs`) and storing it (`store.rs`). |
 | `meshview/src/traceroute.rs` | Paths out of traceroutes: from the node that started one to the one it traced, and back. |
 | `meshview/src/coverage.rs` | Predicted coverage: where a node is heard, sampled around it with the ITM. |
 | `meshview/src/decode.rs` | What a stored packet says, as the pages show it: decoded, in the protobuf text format, redacted or `Did not decode`. |

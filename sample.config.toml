@@ -95,6 +95,9 @@ net_tag = "#Meshview"
 server = "mqtt.example.org"
 # 1883 by default, or 8883 with tls on.
 port = 1883
+# New in Meshview: "auto" tries MQTT 5 and then 3.1.1, and keeps whichever the
+# broker takes; "5" or "3.1.1" speak only that one.
+protocol = "auto"
 # Topics to subscribe to. /# includes all descendant topics.
 topics = ["msh/EU_868/#"]
 # When the broker asks for them.

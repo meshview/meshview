@@ -10,12 +10,13 @@ the databases.
 
 | | |
 |---|---|
-| Protocol | MQTT 5, plain or over TLS (`[mqtt] tls`): the broker has to speak it. One that does not closes the connection without accepting it, and the ingester says so once in the log. |
+| Protocol | `[mqtt] protocol`: with `auto`, the default, MQTT 5 is tried first and MQTT 3.1.1 after, and whichever the broker takes first is kept for good. Some brokers refuse MQTT 5 outright; `5` or `3.1.1` speak only that one. Plain or over TLS (`[mqtt] tls`). |
+| Broker address | every address the broker's name has, IPv6 and IPv4 taking turns, a new one tried every 250 ms until one answers, as Happy Eyeballs does: an address that hangs does not hold up the others |
 | Client id | `meshview-<random>`, new on every start, so two ingesters never throw each other off |
 | Session | clean: every connection subscribes again |
 | QoS | 0, at most once |
 | Keep-alive | 60 seconds |
-| Largest message | 64 KiB, far beyond any real packet. It is sent to the broker as MQTT 5's maximum packet size, so the broker drops a larger message instead of sending it: under 3.1.1 one that arrived broke the connection, and a retained one every reconnection after. |
+| Largest message | 64 KiB, far beyond any real packet. Under MQTT 5 the broker is told, and drops a larger message instead of sending it; under 3.1.1 one that arrives is skipped. |
 | Reconnecting | 1 second after losing the broker, twice as long after each failure in a row, up to a minute; back to 1 second once a connection has lasted a minute. For ever. |
 
 Two tasks share the work. One does nothing but keep the connection and take

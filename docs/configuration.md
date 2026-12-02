@@ -218,6 +218,7 @@ The broker the ingester reads the mesh from. Needed by `run` and `ingest`.
 |---|---|---|---|
 | `server` | string | `""` | Broker host name or address. **Required** to ingest. |
 | `port` | whole number | `1883`, or `8883` with `tls` | Broker port. |
+| `protocol` | string | `"auto"` | `auto` tries MQTT 5 and then 3.1.1, and keeps whichever the broker takes; `5` or `3.1.1` speak only that one. New in Meshview. |
 | `topics` | list of strings | `[]` | Topics to subscribe to; `/#` includes everything below. **Required** to ingest. |
 | `username` | string | `""` | User name, if the broker asks for one. |
 | `password` | string | `""` | Password for that user. |
