@@ -274,7 +274,8 @@ async fn the_coverage_help_comes_with_the_node_page() {
 }
 
 /// A node or a packet that is not there is a 404, said in the visitor's
-/// language; one that is, its page. Without a database to ask, the page.
+/// language, as are the reliability and radio of a node that is not; one that
+/// is, its page. Without a database to ask, the page.
 #[tokio::test]
 async fn a_node_or_packet_not_there_is_a_404() {
     let dir = tempfile::TempDir::new().unwrap();
@@ -303,11 +304,24 @@ async fn a_node_or_packet_not_there_is_a_404() {
         ("/node/4321", StatusCode::NOT_FOUND),
         ("/node/abc", StatusCode::NOT_FOUND),
         ("/packet/78", StatusCode::NOT_FOUND),
+        ("/radio/1234", StatusCode::OK),
+        ("/reliability/1234", StatusCode::OK),
+        ("/radio/4321", StatusCode::NOT_FOUND),
+        ("/reliability/4321", StatusCode::NOT_FOUND),
+        // Direct to MQTT and everyone are addresses, not nodes.
+        ("/radio/1", StatusCode::NOT_FOUND),
+        ("/radio/4294967295", StatusCode::NOT_FOUND),
+        ("/radio/abc", StatusCode::NOT_FOUND),
     ] {
         assert_eq!(get(&app, path, &es).await.status(), status, "{path}");
     }
     assert!(
         text(get(&app, "/node/4321", &es).await)
+            .await
+            .contains("Nodo no encontrado")
+    );
+    assert!(
+        text(get(&app, "/radio/4321", &es).await)
             .await
             .contains("Nodo no encontrado")
     );

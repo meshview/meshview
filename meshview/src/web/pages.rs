@@ -77,8 +77,9 @@ const PAGES: [(&str, bool); 14] = [
 
 /// Where each page is served, as in the Python version; the node and packet
 /// pages, which are a 404 when there is no such node or packet, are
-/// [`node_page`] and [`packet_page`].
-const ROUTES: [(&str, &str); 15] = [
+/// [`node_page`] and [`packet_page`], and a node's reliability and radio,
+/// [`of_a_node`].
+const ROUTES: [(&str, &str); 13] = [
     ("/", "index.html"),
     ("/index", "index.html"),
     ("/index.html", "index.html"),
@@ -92,6 +93,10 @@ const ROUTES: [(&str, &str); 15] = [
     ("/top", "top.html"),
     ("/stats", "stats.html"),
     ("/traceroute/{id}", "traceroute.html"),
+];
+
+/// The pages of one node beside its own, at `<route>/<node id>`.
+const NODE_PAGES: [(&str, &str); 2] = [
     ("/reliability/{id}", "reliability.html"),
     ("/radio/{id}", "radio.html"),
 ];
@@ -354,6 +359,28 @@ async fn node_page(state: &AppState, pages: &Rendered, id: &str) -> Response {
         Err(error) => {
             tracing::warn!("looking up node {node_id} for its page's preview: {error:#}");
             Html(pages.node.plain.to_string()).into_response()
+        }
+    }
+}
+
+/// A page of one node beside its own, such as its radio, or a 404, as the
+/// node's, when there is no such node: neither an id never heard nor the
+/// addresses that are not a node, such as 1 (direct to MQTT). While the
+/// database cannot be asked, the page.
+async fn of_a_node(state: &AppState, pages: &Rendered, id: &str, template: &str) -> Response {
+    let Ok(node_id) = id.parse::<i64>() else {
+        return not_found(&pages.node_not_found);
+    };
+    let page = || Html(pages.pages[template].to_string()).into_response();
+    let Some(reader) = state.reader.get() else {
+        return page();
+    };
+    match reader.node(node_id).await {
+        Ok(Some(_)) => page(),
+        Ok(None) => not_found(&pages.node_not_found),
+        Err(error) => {
+            tracing::warn!("looking up node {node_id} for its {template}: {error:#}");
+            page()
         }
     }
 }
@@ -659,6 +686,19 @@ pub fn router(config: &Config) -> anyhow::Result<Router<AppState>> {
             },
         ),
     );
+    for (route, template) in NODE_PAGES {
+        let pages = Arc::clone(&localized);
+        router = router.route(
+            route,
+            get(
+                move |AxumState(state): AxumState<AppState>,
+                      Path(id): Path<String>,
+                      headers: HeaderMap| async move {
+                    of_a_node(&state, pages.pick(&headers), &id, template).await
+                },
+            ),
+        );
+    }
     let pages = Arc::clone(&localized);
     router = router.route(
         "/packet/{id}",
