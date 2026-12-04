@@ -141,10 +141,10 @@ impl Store {
             .context("storing the packet")?
             > 0;
 
-        // A text message, as the pages show it, for the chat to filter and
-        // search: its text when it went to everyone, none when it went to one
-        // node, and nothing at all when the pages leave it out.
-        if new_packet && data.portnum == PortNum::TextMessageApp as i32 {
+        // A text message sent to everyone, as the pages show it, for the chat
+        // to filter and search; not one sent to one node, which says nothing
+        // but who wrote to whom, nor one the pages leave out.
+        if new_packet && data.portnum == PortNum::TextMessageApp as i32 && to_node_id == BROADCAST {
             let shown = decode::show(Some(&opened.packet_bytes), Some(1), Some(to_node_id));
             let text = decode::python_strip(&shown.text);
             if !text.is_empty() && !decode::is_sequence_only(text) {
@@ -157,7 +157,7 @@ impl Store {
                         Arg::Int(imported_us),
                         Arg::Text(&envelope.channel_id),
                         Arg::Int(i64::from(packet.from)),
-                        Arg::OptText((to_node_id == BROADCAST).then_some(text)),
+                        Arg::Text(text),
                     ],
                 )
                 .await

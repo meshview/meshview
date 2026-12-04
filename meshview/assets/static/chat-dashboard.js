@@ -69,6 +69,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     // packets, all the history there is; with a filter on, the server looks
     // for them among the messages it keeps for that, so that a quiet channel
     // or a rare word fills a page rather than leaving it empty.
+    // Only messages sent to everyone: one sent to a single node says nothing
+    // but who wrote to whom.
+    const toEveryone = packet => Number(packet.to_node_id) === 4294967295;
     function pageUrl(params) {
         const url = new URL(filtered() ? '/api/v1/messages' : '/api/v1/packets', location.origin);
         if (!filtered()) url.searchParams.set('portnum', '1');
@@ -186,7 +189,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!Array.isArray(data.packets)) throw new Error('Invalid packet response');
             if (mine !== generation) return;
             for (const packet of data.packets) {
-                if (packets.has(String(packet.id))) continue;
+                if (!toEveryone(packet) || packets.has(String(packet.id))) continue;
                 packets.set(String(packet.id), packet);
                 addChannel(packet.channel);
             }
@@ -220,6 +223,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const follow = !loaded || atBottom();
             const added = new Set();
             for (const packet of data.packets) {
+                if (!toEveryone(packet)) continue;
                 const id = String(packet.id);
                 if (!packets.has(id)) { packets.set(id, packet); added.add(id); }
                 addChannel(packet.channel);
@@ -289,18 +293,16 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (loaded) render(atBottom());
         } catch (error) { console.error('Chat translations:', error); }
     })();
-    // The channels of the last day, and those of every message the filter can
-    // find, however long ago it was sent.
-    for (const address of ['/api/v1/channels', '/api/v1/messages/channels']) {
-        (async () => {
-            try {
-                const response = await fetch(address);
-                if (!response.ok) return;
-                const data = await response.json();
-                for (const name of data.channels || []) addChannel(name);
-            } catch (error) { console.error('Chat channels:', error); }
-        })();
-    }
+    // The channels of every message the filter can find, however long ago it
+    // was sent, and none without one.
+    (async () => {
+        try {
+            const response = await fetch('/api/v1/messages/channels');
+            if (!response.ok) return;
+            const data = await response.json();
+            for (const name of data.channels || []) addChannel(name);
+        } catch (error) { console.error('Chat channels:', error); }
+    })();
     await fetchMessages();
     setInterval(fetchMessages, 5000);
 });

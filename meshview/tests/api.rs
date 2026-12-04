@@ -1676,7 +1676,7 @@ async fn messages_are_filtered_and_searched_by_the_database() {
     const ALL: u32 = 0xffff_ffff;
     say(&api, 1, 1, ALL, "LongFast", "Bos días a todos").await;
     say(&api, 2, 2, ALL, "MediumFast", "ΚΑΛΗΜΕΡΑ σε όλους").await;
-    say(&api, 3, 1, 2, "LongFast", "secreto").await;
+    say(&api, 3, 1, 2, "PKI", "secreto").await;
     say(&api, 4, 2, ALL, "LongFast", "seq 5").await;
     say(&api, 5, 1, ALL, "LongFast", "ok \"x\"").await;
     let get = |query: &str| {
@@ -1693,15 +1693,14 @@ async fn messages_are_filtered_and_searched_by_the_database() {
         format!("search={text}")
     };
 
-    // Latest first, without those that only test a link; a direct one as
-    // everywhere else.
+    // Latest first, without a direct one or those that only test a link.
     let body = get("").await;
-    assert_eq!(packet_ids(&body), [5, 3, 2, 1]);
-    assert_eq!(body["packets"][1]["payload"], "<redacted>");
-    assert_eq!(body["packets"][3]["payload"], "Bos días a todos");
-    assert_eq!(body["packets"][3]["long_name"], "Alice");
+    assert_eq!(packet_ids(&body), [5, 2, 1]);
+    assert_eq!(body["packets"][2]["payload"], "Bos días a todos");
+    assert_eq!(body["packets"][2]["long_name"], "Alice");
 
-    assert_eq!(packet_ids(&get("channel=LongFast").await), [5, 3, 1]);
+    assert_eq!(packet_ids(&get("channel=LongFast").await), [5, 1]);
+    assert_eq!(packet_ids(&get("channel=PKI").await), Vec::<i64>::new());
     assert_eq!(packet_ids(&get("channel=Nowhere").await), Vec::<i64>::new());
 
     // In the text, ignoring case in any alphabet, through the index or, for
@@ -1711,12 +1710,12 @@ async fn messages_are_filtered_and_searched_by_the_database() {
     assert_eq!(packet_ids(&get(&search("OK")).await), [5]);
     assert_eq!(packet_ids(&get(&search("\"x\"")).await), [5]);
     assert_eq!(packet_ids(&get(&search("  días a ")).await), [1]);
-    // Never in a direct message's text, but by its sender's names.
+    // Not a direct message, not even by its sender's names.
     assert_eq!(
         packet_ids(&get(&search("secreto")).await),
         Vec::<i64>::new()
     );
-    assert_eq!(packet_ids(&get(&search("alice")).await), [5, 3, 1]);
+    assert_eq!(packet_ids(&get(&search("alice")).await), [5, 1]);
     assert_eq!(packet_ids(&get(&search("ελλ")).await), [2]);
     assert_eq!(packet_ids(&get(&search("ε")).await), [2]);
     // Literally, not as a pattern.
@@ -1730,11 +1729,11 @@ async fn messages_are_filtered_and_searched_by_the_database() {
 
     // In full pages, and the next where the last ended.
     let first = get("limit=2").await;
-    assert_eq!(packet_ids(&first), [5, 3]);
+    assert_eq!(packet_ids(&first), [5, 2]);
     let before = first["next_before"].as_i64().unwrap();
     let rest = get(&format!("limit=2&before={before}")).await;
-    assert_eq!(packet_ids(&rest), [2, 1]);
-    // The channels the filter can find messages on.
+    assert_eq!(packet_ids(&rest), [1]);
+    // The channels the filter can find messages on, not those of direct ones.
     assert_eq!(
         get_channels(&api).await,
         json!({"channels": ["LongFast", "MediumFast"]})

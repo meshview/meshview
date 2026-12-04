@@ -441,8 +441,8 @@ fn text(id: u32, from: u32, to: u32, channel: &str, text: &str) -> Opened {
 }
 
 // The text messages are kept for the chat as it shows them: the text, trimmed,
-// of those to everyone; none for a direct one; and not at all those that only
-// test a link. Once per packet, however many gateways report it.
+// of those to everyone; not at all a direct one, nor those that only test a
+// link. Once per packet, however many gateways report it.
 #[tokio::test]
 async fn text_messages_are_kept_as_the_chat_shows_them() {
     let dir = TempDir::new().unwrap();
@@ -475,16 +475,13 @@ async fn text_messages_are_kept_as_the_chat_shows_them() {
     .unwrap();
     assert_eq!(
         rows,
-        [
-            (
-                1,
-                "LongFast".into(),
-                0xa1,
-                Some("Bos días, Galicia".into()),
-                1
-            ),
-            (2, "MediumFast".into(), 0xa1, None, 1),
-        ]
+        [(
+            1,
+            "LongFast".into(),
+            0xa1,
+            Some("Bos días, Galicia".into()),
+            1
+        ),]
     );
 
     // In the search index, any piece of three characters or more, in any case.

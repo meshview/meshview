@@ -22,10 +22,9 @@ use axum::extract::State;
 /// Meshview, and as long as the packets themselves.
 ///
 /// `search` is looked for, ignoring case in any alphabet, in the text of the
-/// messages sent to everyone, and in the long and short names of their senders.
-/// A message sent to one node is `<redacted>` as everywhere, and found only by
-/// its channel or sender. Messages that only carry a link test (`seq 123`) are
-/// not there.
+/// messages and in the long and short names of their senders. Only messages
+/// sent to everyone are there: not those sent to one node, which say nothing
+/// but who wrote to whom, nor those that only carry a link test (`seq 123`).
 ///
 /// Pages of up to `limit`, older ones by passing `next_before` as `before`; to
 /// follow new ones, poll with `since` set to the `latest_import_time` of the
