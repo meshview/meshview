@@ -60,6 +60,16 @@ pub fn edges(path: &[i64]) -> impl Iterator<Item = (i64, i64)> + '_ {
         .filter(|(a, b)| *a != UNKNOWN_HOP && *b != UNKNOWN_HOP)
 }
 
+/// What the firmware puts in an SNR it could not tell, `INT8_MIN`
+/// (`TraceRouteModule.cpp`, `insertUnknownHops`).
+const UNKNOWN_SNR: i32 = i8::MIN as i32;
+
+/// A hop's SNR in dB: the firmware keeps it in quarters of a dB, and an
+/// unknown one is `None`.
+pub fn snr_db(quarters: i32) -> Option<f64> {
+    (quarters != UNKNOWN_SNR).then(|| f64::from(quarters) / 4.0)
+}
+
 /// Whether the answer was seen after it reached the node that started the
 /// traceroute: relays add their id and their SNR, but the last node only its
 /// SNR, so one SNR more than hops means it got home.
@@ -94,6 +104,13 @@ mod tests {
             endpoints(Some(222), Some(111), true),
             (Some(111), Some(222))
         );
+    }
+
+    #[test]
+    fn snrs_come_in_quarters_of_a_db() {
+        assert_eq!(snr_db(49), Some(12.25));
+        assert_eq!(snr_db(-19), Some(-4.75));
+        assert_eq!(snr_db(-128), None);
     }
 
     #[test]

@@ -1245,9 +1245,10 @@ async fn a_traceroute_is_assembled_from_what_its_gateways_reported() {
     .await;
     let finished = RouteDiscovery {
         route: vec![444, 555],
+        // In quarters of a dB, and -128 for one the node could not tell.
+        snr_towards: vec![31, -128, -19],
         route_back: vec![555, 444],
         snr_back: vec![1, 2, 3],
-        ..Default::default()
     };
     let partial = RouteDiscovery {
         route: vec![444],
@@ -1282,6 +1283,15 @@ async fn a_traceroute_is_assembled_from_what_its_gateways_reported() {
     assert_eq!(body["traceroute_packets"][1]["index"], 1);
     assert_eq!(body["traceroute_packets"][0]["reverse_complete"], true);
     assert_eq!(
+        body["traceroute_packets"][0]["forward_snr"],
+        json!([7.75, null, -4.75])
+    );
+    assert_eq!(
+        body["traceroute_packets"][0]["reverse_snr"],
+        json!([0.25, 0.5, 0.75])
+    );
+    assert_eq!(body["traceroute_packets"][1]["forward_snr"], json!([]));
+    assert_eq!(
         body["unique_forward_paths"],
         json!([
             {"path": [444], "count": 1, "complete": false},
@@ -1291,7 +1301,12 @@ async fn a_traceroute_is_assembled_from_what_its_gateways_reported() {
     assert_eq!(body["unique_reverse_paths"], json!([[555, 444]]));
     assert_eq!(
         body["winning_paths"],
-        json!({"forward": [[111, 444, 555, 222]], "reverse": [[222, 555, 444, 111]]})
+        json!({
+            "forward": [[111, 444, 555, 222]],
+            "forward_snr": [[7.75, null, -4.75]],
+            "reverse": [[222, 555, 444, 111]],
+            "reverse_snr": [[0.25, 0.5, 0.75]],
+        })
     );
 
     assert_eq!(
