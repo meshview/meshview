@@ -85,14 +85,27 @@ function packetIdFromPath() {
     return parts[parts.length - 1];
 }
 
-function addPathEdges(path, edges, style) {
+// The edges of a path, each with its SNR when there is one: over the line, in
+// its colour, and in its tooltip.
+function addPathEdges(path, edges, style, snrs = []) {
     for (let i = 0; i < path.length - 1; i++) {
-        edges.push({
+        const edge = {
             source: String(path[i]),
             target: String(path[i + 1]),
             lineStyle: style
-        });
+        };
+        const snr = snrs[i];
+        if (snr != null) {
+            edge.snr = snr;
+            edge.label = { show: true, formatter: snrText(snr), color: style.color,
+                fontSize: 11, fontWeight: 600, textBorderColor: "#ffffff", textBorderWidth: 3 };
+        }
+        edges.push(edge);
     }
+}
+
+function snrText(snr) {
+    return `${snr.toLocaleString(MeshI18n.language, { maximumFractionDigits: 2 })} dB`;
 }
 
 function pathKey(path) {
@@ -173,14 +186,15 @@ async function loadTraceroute() {
         addPathEdges(path, edges, { color: "#7c858f", width: 1.5, opacity: 0.45, type: "dashed" });
     });
 
-    forwardPaths.forEach(path => {
+    // The winning routes carry the SNR of each step.
+    forwardPaths.forEach((path, i) => {
         path.forEach(id => nodes.set(String(id), { name: String(id) }));
-        addPathEdges(path, edges, { color: "#34c759", width: 3 });
+        addPathEdges(path, edges, { color: "#34c759", width: 3 }, data?.winning_paths?.forward_snr?.[i]);
     });
 
-    reversePaths.forEach(path => {
+    reversePaths.forEach((path, i) => {
         path.forEach(id => nodes.set(String(id), { name: String(id) }));
-        addPathEdges(path, edges, { color: "#ff3b30", width: 2, type: "dashed" });
+        addPathEdges(path, edges, { color: "#ff3b30", width: 2, type: "dashed" }, data?.winning_paths?.reverse_snr?.[i]);
     });
 
     // A request whose answer has not been heard: no route at all, only its two
@@ -239,7 +253,9 @@ async function loadTraceroute() {
         tooltip: {
             trigger: "item",
             formatter: p => p.dataType === "edge"
-                ? meshTip({title: `${nodeShortNameById.get(p.data.source) || p.data.source} → ${nodeShortNameById.get(p.data.target) || p.data.target}`})
+                ? meshTip({title: [nodeShortNameById.get(p.data.source) || p.data.source,
+                                   ...(p.data.snr != null ? [snrText(p.data.snr)] : []),
+                                   nodeShortNameById.get(p.data.target) || p.data.target].join(" → ")})
                 : meshTip({title: nodeLongNameById.get(p.data.id) || p.data.id, aside: p.data.name !== p.data.id ? p.data.name : null,
                            rows: [[MeshI18n.t("Node ID"), p.data.id]]})
         },
@@ -250,7 +266,8 @@ async function loadTraceroute() {
                 roam: true,
                 zoom: 1.2,
                 draggable: true,
-                force: { repulsion: 200, edgeLength: unanswered ? 220 : 80 },
+                // Long enough for an SNR over each line.
+                force: { repulsion: 200, edgeLength: unanswered ? 220 : 130 },
                 data: graphNodes,
                 edges: edges,
                 lineStyle: { opacity: 0.8, curveness: 0.1 },
