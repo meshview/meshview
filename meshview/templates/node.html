@@ -1152,28 +1152,52 @@ function parseTelemetry(packets) {
         return m ? parseFloat(m[1]) : NaN;
     };
 
+    // A node sends each kind of metrics in a packet of its own, a second or
+    // so apart. Those of one report share a time, the first of them, so that
+    // a chart mixing kinds, as the power one does, has a single point for the
+    // tooltip to find there: at two times a second apart it only shows the
+    // series of the nearer, and the other cannot be reached at the right edge.
+    const REPORT_MS = 60 * 1000;
+    let row = -1, rowStart = 0, rowKinds = new Set();
+    const put = (values, value) => {
+        if (!isNaN(value)) values[row] = value;
+    };
+
     for (const pkt of [...packets].reverse()) {
         const pl = pkt.payload || "";
-        data.ts.push(pkt.import_time_us / 1000);
+        const time = pkt.import_time_us / 1000;
 
         const dev = metricsBlock(pl, "device_metrics");
         const env = metricsBlock(pl, "environment_metrics");
         const pwr = metricsBlock(pl, "power_metrics");
+        const kinds = [dev && "dev", env && "env", pwr && "pwr"].filter(Boolean);
+
+        if (row < 0 || time - rowStart > REPORT_MS || kinds.some(k => rowKinds.has(k))) {
+            row++;
+            rowStart = time;
+            rowKinds = new Set();
+            data.ts.push(time);
+            for (const values of [data.battery, data.voltage, data.airUtil, data.chanUtil,
+                                  data.temperature, data.humidity, data.pressure,
+                                  ...Object.values(data.power)])
+                values.push(NaN);
+        }
+        kinds.forEach(k => rowKinds.add(k));
 
         for (const ch of POWER_CHANNELS) {
-            data.power[`ch${ch}_voltage`].push(metricField(pwr, `ch${ch}_voltage`));
-            data.power[`ch${ch}_current`].push(metricField(pwr, `ch${ch}_current`));
+            put(data.power[`ch${ch}_voltage`], metricField(pwr, `ch${ch}_voltage`));
+            put(data.power[`ch${ch}_current`], metricField(pwr, `ch${ch}_current`));
         }
-        data.power.env_voltage.push(metricField(env, "voltage"));
-        data.power.env_current.push(metricField(env, "current"));
+        put(data.power.env_voltage, metricField(env, "voltage"));
+        put(data.power.env_current, metricField(env, "current"));
 
-        data.battery.push(metricField(dev, "battery_level"));
-        data.voltage.push(metricField(dev, "voltage"));
-        data.airUtil.push(metricField(dev, "air_util_tx"));
-        data.chanUtil.push(metricField(dev, "channel_utilization"));
-        data.temperature.push(metricField(env, "temperature"));
-        data.humidity.push(metricField(env, "relative_humidity"));
-        data.pressure.push(metricField(env, "barometric_pressure"));
+        put(data.battery, metricField(dev, "battery_level"));
+        put(data.voltage, metricField(dev, "voltage"));
+        put(data.airUtil, metricField(dev, "air_util_tx"));
+        put(data.chanUtil, metricField(dev, "channel_utilization"));
+        put(data.temperature, metricField(env, "temperature"));
+        put(data.humidity, metricField(env, "relative_humidity"));
+        put(data.pressure, metricField(env, "barometric_pressure"));
     }
 
     // Power: one voltage (left axis) and one current (right axis) series per
@@ -1254,8 +1278,8 @@ function telemetryLine(ts, name, color, values, yAxisIndex = 0) {
                 { offset: 1,   color: 'rgba(0,0,0,0)' }
             ])
         },
-        // Only its own points: the times are every telemetry packet's, and a
-        // tooltip on a time of another kind's would find nothing here.
+        // Only its own points: the times are every report's, and a tooltip on
+        // the time of a report without this kind would find nothing here.
         data: ts.map((t, i) => [t, values[i]]).filter(([, value]) => !isNaN(value) && value !== null)
     };
 }
