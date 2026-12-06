@@ -86,14 +86,15 @@ function packetIdFromPath() {
 }
 
 // The edges of a path, each with its SNR when there is one: over the line, in
-// its colour, and in its tooltip.
+// its colour, and in its tooltip. A step already drawn in the same style,
+// as routes back that share their start are, is drawn once.
 function addPathEdges(path, edges, style, snrs = []) {
     for (let i = 0; i < path.length - 1; i++) {
-        const edge = {
-            source: String(path[i]),
-            target: String(path[i + 1]),
-            lineStyle: style
-        };
+        const source = String(path[i]), target = String(path[i + 1]);
+        if (edges.some(e => e.source === source && e.target === target && e.lineStyle.color === style.color)) {
+            continue;
+        }
+        const edge = { source, target, lineStyle: { ...style } };
         const snr = snrs[i];
         if (snr != null) {
             edge.snr = snr;
@@ -196,6 +197,14 @@ async function loadTraceroute() {
         path.forEach(id => nodes.set(String(id), { name: String(id) }));
         addPathEdges(path, edges, { color: "#ff3b30", width: 2, type: "dashed" }, data?.winning_paths?.reverse_snr?.[i]);
     });
+
+    // A step gone both ways bends further, the two lines bowing apart: the
+    // same curveness bends each to its own side, as they run opposite ways.
+    for (const edge of edges) {
+        if (edges.some(e => e.source === edge.target && e.target === edge.source)) {
+            edge.lineStyle.curveness = 0.15;
+        }
+    }
 
     // A request whose answer has not been heard: no route at all, only its two
     // ends, joined by a dotted line without an arrow, and a note that says so.
