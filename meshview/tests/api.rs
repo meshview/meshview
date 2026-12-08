@@ -826,6 +826,55 @@ async fn packets_are_counted_by_channel_and_destination() {
 }
 
 #[tokio::test]
+async fn a_nodes_packets_are_those_from_and_to_it_newest_first() {
+    let api = api().await;
+    // Node 7's packets, from it and to it, alternating in time, one it sent
+    // itself, and others' around them.
+    for (id, from, to, portnum, time) in [
+        (1_i64, 7_i64, 0xffff_ffff_i64, 67_i64, 100_i64),
+        (2, 8, 7, 1, 200),
+        (3, 8, 9, 1, 250),
+        (4, 7, 7, 1, 300),
+        (5, 9, 7, 67, 400),
+        (6, 7, 8, 1, 500),
+        (7, 9, 8, 67, 600),
+    ] {
+        sqlx::query(
+            "INSERT INTO packet (id, portnum, from_node_id, to_node_id, channel, \
+             import_time_us) VALUES (?, ?, ?, ?, 'LongFast', ?)",
+        )
+        .bind(id)
+        .bind(portnum)
+        .bind(from)
+        .bind(to)
+        .bind(time)
+        .execute(&api.pool)
+        .await
+        .unwrap();
+    }
+    let ids = async |uri: &str| -> Vec<i64> {
+        let (status, body) = api.get(uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        body["packets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|packet| packet["id"].as_i64().unwrap())
+            .collect()
+    };
+
+    assert_eq!(ids("/api/v1/packets?node_id=7").await, [6, 5, 4, 2, 1]);
+    assert_eq!(ids("/api/v1/packets?node_id=7&limit=3").await, [6, 5, 4]);
+    assert_eq!(ids("/api/v1/packets?node_id=7&portnum=67").await, [5, 1]);
+    assert_eq!(
+        ids("/api/v1/packets?node_id=7&before=400&limit=2").await,
+        [4, 2]
+    );
+    assert_eq!(ids("/api/v1/packets?node_id=7&from_node_id=8").await, [2]);
+    assert_eq!(ids("/api/v1/packets?node_id=3").await, Vec::<i64>::new());
+}
+
+#[tokio::test]
 async fn the_top_nodes_are_the_most_heard() {
     let api = api().await;
     traffic(&api).await;

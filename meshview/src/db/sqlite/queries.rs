@@ -684,20 +684,48 @@ pub async fn packet(pool: &SqlitePool, id: i64) -> Result<Option<PacketRow>> {
 
 pub async fn packets(pool: &SqlitePool, packets: &PacketQuery) -> Result<Vec<PacketRow>> {
     let mut query = QueryBuilder::new(PACKET_COLUMNS);
-    query.push(" WHERE 1");
+    match packets.node_id {
+        // From or to a node: the newest packets from it and the newest to it,
+        // each read in order from its own index, and the newest of both. An OR
+        // of the two read every packet the node ever sent or got to sort them,
+        // which on a busy node and a cold disk takes many seconds.
+        Some(node) => {
+            query.push(" WHERE packet.id IN (");
+            for (i, column) in ["from_node_id", "to_node_id"].into_iter().enumerate() {
+                if i > 0 {
+                    query.push(" UNION ");
+                }
+                query
+                    .push("SELECT id FROM (SELECT packet.id FROM packet WHERE packet.")
+                    .push(column)
+                    .push(" = ")
+                    .push_bind(node);
+                packet_filters(&mut query, packets);
+                packet_order(&mut query, packets.limit);
+                query.push(")");
+            }
+            query.push(")");
+        }
+        None => {
+            query.push(" WHERE 1");
+        }
+    }
+    packet_filters(&mut query, packets);
+    packet_order(&mut query, packets.limit);
+    query
+        .build_query_as()
+        .fetch_all(pool)
+        .await
+        .context("listing packets")
+}
+
+/// The conditions of a [`PacketQuery`] but its node, each after an AND.
+fn packet_filters(query: &mut QueryBuilder<Sqlite>, packets: &PacketQuery) {
     if let Some(from) = packets.from_node_id {
         query.push(" AND packet.from_node_id = ").push_bind(from);
     }
     if let Some(to) = packets.to_node_id {
         query.push(" AND packet.to_node_id = ").push_bind(to);
-    }
-    if let Some(node) = packets.node_id {
-        query
-            .push(" AND (packet.from_node_id = ")
-            .push_bind(node)
-            .push(" OR packet.to_node_id = ")
-            .push_bind(node)
-            .push(")");
     }
     if let Some(channel) = &packets.channel {
         query
@@ -725,14 +753,13 @@ pub async fn packets(pool: &SqlitePool, packets: &PacketQuery) -> Result<Vec<Pac
             .push_bind(crate::decode::BROADCAST)
             .push(")");
     }
+}
+
+/// Newest first, the page's worth.
+fn packet_order(query: &mut QueryBuilder<Sqlite>, limit: i64) {
     query
         .push(" ORDER BY packet.import_time_us DESC, packet.id DESC LIMIT ")
-        .push_bind(packets.limit);
-    query
-        .build_query_as()
-        .fetch_all(pool)
-        .await
-        .context("listing packets")
+        .push_bind(limit);
 }
 
 /// The packets of the text messages kept for the chat, with the same columns
