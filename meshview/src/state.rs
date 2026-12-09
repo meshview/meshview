@@ -4,11 +4,10 @@
 //! What the HTTP handlers share.
 
 use crate::config::Config;
-use crate::db::Edge;
 use crate::db::Reader;
 use crate::db::SightingsOf;
+use crate::web::api::edges::Heard;
 use std::collections::BTreeMap;
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -98,8 +97,8 @@ pub type Cached<T> = (Instant, Arc<T>);
 /// What is cached, and until when.
 #[derive(Debug, Default)]
 pub struct Caches {
-    /// `/api/v1/edges`, by the type asked for.
-    pub edges: Mutex<HashMap<Option<&'static str>, Cached<Vec<Edge>>>>,
+    /// What `/api/v1/edges` counts links from.
+    pub edges: Mutex<Option<Cached<Heard>>>,
     /// `/api/v1/stats/count` without filters.
     pub totals: Arc<Totals>,
 }

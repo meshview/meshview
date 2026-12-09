@@ -1509,6 +1509,16 @@ async fn edges_are_traceroute_hops_and_reported_neighbours() {
             {"from": 600, "to": 500, "type": "neighbor", "count": null, "snr": 6.3},
         ])
     );
+    // Those of a traceroute's ends are its links alone, not neighbours'.
+    let to_222 = api.get("/api/v1/edges?initiator=111&target=222").await.1;
+    assert_eq!(to_222["edges"].as_array().unwrap().len(), 5);
+    assert!(
+        to_222["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|edge| edge["type"] == "traceroute")
+    );
     assert_eq!(
         api.get("/api/v1/edges?type=neighbor&node_id=500").await.1["edges"],
         json!([{"from": 600, "to": 500, "type": "neighbor", "count": null, "snr": 6.3}])
@@ -1533,6 +1543,99 @@ async fn edges_are_traceroute_hops_and_reported_neighbours() {
             .unwrap()
             .len(),
         6
+    );
+}
+
+#[tokio::test]
+async fn edges_can_be_those_of_the_traceroutes_from_or_to_a_node() {
+    use meshview_proto::meshtastic::mesh_packet::PayloadVariant;
+    use meshview_proto::meshtastic::{Data, MeshPacket, PortNum, RouteDiscovery};
+    use prost::Message;
+
+    let api = api().await;
+    let now = now_us();
+
+    // Two answered traceroutes from 111 through 444: one to 222, one to 555.
+    for (id, request_id, target, snr_towards, at) in [
+        (20, 21, 222, vec![24, 16], now - 1),
+        (30, 31, 555, vec![40, 20], now),
+    ] {
+        let route = RouteDiscovery {
+            route: vec![444],
+            snr_towards,
+            ..Default::default()
+        };
+        let packet = MeshPacket {
+            id,
+            from: target,
+            to: 111,
+            payload_variant: Some(PayloadVariant::Decoded(Data {
+                portnum: PortNum::TracerouteApp as i32,
+                payload: route.encode_to_vec(),
+                request_id,
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        sqlx::query(
+            "INSERT INTO packet (id, portnum, from_node_id, to_node_id, payload) \
+             VALUES (?, 70, ?, 111, ?)",
+        )
+        .bind(i64::from(id))
+        .bind(i64::from(target))
+        .bind(packet.encode_to_vec())
+        .execute(&api.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO traceroute (packet_id, gateway_node_id, done, route, import_time_us) \
+             VALUES (?, 333, 1, ?, ?)",
+        )
+        .bind(i64::from(id))
+        .bind(route.encode_to_vec())
+        .bind(at)
+        .execute(&api.pool)
+        .await
+        .unwrap();
+    }
+
+    assert_eq!(
+        api.get("/api/v1/edges").await.1["edges"],
+        json!([
+            {"from": 111, "to": 444, "type": "traceroute", "count": 2, "snr": 8.0},
+            {"from": 444, "to": 222, "type": "traceroute", "count": 1, "snr": 4.0},
+            {"from": 444, "to": 555, "type": "traceroute", "count": 1, "snr": 5.0},
+        ])
+    );
+    // Counted from those traceroutes alone.
+    assert_eq!(
+        api.get("/api/v1/edges?target=222").await.1["edges"],
+        json!([
+            {"from": 111, "to": 444, "type": "traceroute", "count": 1, "snr": 6.0},
+            {"from": 444, "to": 222, "type": "traceroute", "count": 1, "snr": 4.0},
+        ])
+    );
+    assert_eq!(
+        api.get("/api/v1/edges?initiator=111&target=555").await.1["edges"],
+        json!([
+            {"from": 111, "to": 444, "type": "traceroute", "count": 1, "snr": 10.0},
+            {"from": 444, "to": 555, "type": "traceroute", "count": 1, "snr": 5.0},
+        ])
+    );
+    assert_eq!(
+        api.get("/api/v1/edges?initiator=222").await.1,
+        json!({"edges": []})
+    );
+    assert_eq!(
+        api.get("/api/v1/edges?target=99999999999999999999").await.1,
+        json!({"edges": []})
+    );
+    assert_eq!(
+        api.get("/api/v1/edges?target=x").await,
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error": "target must be integer"})
+        )
     );
 }
 

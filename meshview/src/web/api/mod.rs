@@ -11,7 +11,7 @@ mod channels;
 mod checks;
 mod coverage;
 mod direct_receptions;
-mod edges;
+pub(crate) mod edges;
 mod health;
 mod keys;
 pub(crate) mod lang;

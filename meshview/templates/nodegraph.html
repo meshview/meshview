@@ -42,6 +42,13 @@ body.mesh-graph-page { height:100dvh; overflow:hidden; }
 #node-info dt { color:var(--mesh-muted); font-weight:500; }
 #node-info dd { margin:0; overflow-wrap:anywhere; }
 .graph-node-actions { margin-top:14px; font-size:13px; font-weight:600; }
+/* Only the traceroutes to or from the node: pressed, the graph shows them alone. */
+.graph-routes { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+.graph-routes > button { flex:1 1 auto; padding:5px 10px; border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-pill); background:var(--mesh-soft); color:var(--mesh-text); font-size:12.5px; line-height:1.4; }
+.graph-routes > button:hover { color:var(--mesh-primary); }
+.graph-routes > button[aria-pressed="true"] { border-color:var(--mesh-primary); background:var(--mesh-primary); color:var(--mesh-surface); }
+#graph-routes-note { margin:8px 0 0; color:var(--mesh-muted); font-size:12px; }
+#graph-routes-note:empty { display:none; }
 
 /* Legend: how links are drawn and what it means, and the roles, a line
    between each; folded to its chevron. Only the pieces of the links' mode
@@ -60,7 +67,10 @@ body.mesh-graph-page { height:100dvh; overflow:hidden; }
 #legend .graph-mode { display:none; }
 #legend[data-mode="type"] [data-for]:not([data-for~="type"]),
 #legend[data-mode="use"] [data-for]:not([data-for~="use"]),
-#legend[data-mode="snr"] [data-for]:not([data-for~="snr"]) { display:none; }
+#legend[data-mode="snr"] [data-for]:not([data-for~="snr"]),
+#legend[data-mode="routes"] [data-for]:not([data-for~="routes"]) { display:none; }
+/* A node's routes are drawn one way only: no modes to pick from. */
+.graph-stage.is-routes .graph-mode, .graph-stage.is-routes #legend .graph-mode { display:none; }
 /* The SNR bands of meshSnrColor (theme.js) in a row, their bounds under it. */
 .graph-snr-bar { position:relative; display:inline-flex; flex-shrink:0; width:120px; height:5px; margin:-2px 0 10px; border-radius:3px; overflow:visible; }
 .graph-snr-bar i { flex:1; }
@@ -145,6 +155,11 @@ body.mesh-graph-page { height:100dvh; overflow:hidden; }
             <dt>{{ "Hardware" | tr }}</dt><dd id="node-hw-model"></dd>
             <dt>{{ "Channel" | tr }}</dt><dd id="node-channel"></dd>
         </dl>
+        <div class="graph-routes" role="group" aria-label="{{ "Traceroutes" | tr }}">
+            <button type="button" data-routes="target" aria-pressed="false">{{ "Routes to this node" | tr }}</button>
+            <button type="button" data-routes="initiator" aria-pressed="false">{{ "Routes from this node" | tr }}</button>
+        </div>
+        <p id="graph-routes-note" role="status"></p>
         <div class="graph-node-actions"><a id="node-info-link" href="/nodelist">{{ "Full node details" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a></div>
     </aside>
 
@@ -161,7 +176,8 @@ body.mesh-graph-page { height:100dvh; overflow:hidden; }
             <span class="graph-legend-item" data-for="use" style="color:orange"><svg class="graph-legend-width" viewBox="0 0 18 8" aria-hidden="true"><path d="M0 3.5L18 0V8L0 4.5Z"/></svg><span style="color:var(--mesh-nav-text)">{{ "More traceroutes" | tr }}</span></span>
             <span class="graph-legend-item" data-for="use"><i class="graph-legend-line is-faint" style="color:orange"></i><span>{{ "One traceroute" | tr }}</span></span>
             <span class="graph-legend-item" data-for="snr"><i class="graph-legend-line is-neighbor"></i><span>{{ "Neighbor link" | tr }}</span></span>
-            <span class="graph-legend-item" data-for="snr"><span class="visually-hidden">SNR (dB): &lt; −10, −10, −5, 0, 5, ≥ 5</span><span class="graph-snr-bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b style="left:20%">−10</b><b style="left:40%">−5</b><b style="left:60%">0</b><b style="left:80%">5</b><b class="is-unit">dB</b></span></span>
+            <span class="graph-legend-item" data-for="routes"><svg class="graph-legend-width" viewBox="0 0 18 8" aria-hidden="true"><path d="M0 3.5L18 0V8L0 4.5Z"/></svg><span>{{ "More traceroutes" | tr }}</span></span>
+            <span class="graph-legend-item" data-for="snr routes"><span class="visually-hidden">SNR (dB): &lt; −10, −10, −5, 0, 5, ≥ 5</span><span class="graph-snr-bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b style="left:20%">−10</b><b style="left:40%">−5</b><b style="left:60%">0</b><b style="left:80%">5</b><b class="is-unit">dB</b></span></span>
         </div>
         <span class="graph-legend-divider" aria-hidden="true"></span>
         <div class="graph-legend-roles">
@@ -220,6 +236,9 @@ let edges = [];
 let filteredNodes = [];
 let filteredEdges = [];
 let lastSelectedNode = null;
+// The node whose routes alone are shown, and which way (ROUTES OF A NODE).
+let routes = null;
+let routesToken = 0;
 let selectedChannel = null;
 
 // -----------------------------------
@@ -257,22 +276,8 @@ async function loadData() {
 
     const allNodeIDs = new Set(nodes.map(n => n.name));
 
-    // 2. Only keep edges that reference valid nodes. Each is one way, drawn
-    //    as the links' mode says (linkStyle); both ways, they bend apart.
-    const links = new Set(e.edges.map(ed => `${ed.from}>${ed.to}`));
-    edges = e.edges
-        .filter(ed =>
-            allNodeIDs.has(String(ed.from)) &&
-            allNodeIDs.has(String(ed.to))
-        )
-        .map(ed => ({
-            source: String(ed.from),
-            target: String(ed.to),
-            edgeType: ed.type,
-            count: ed.count,
-            snr: ed.snr,
-            curveness: links.has(`${ed.to}>${ed.from}`) ? 0.15 : 0
-        }));
+    // 2. Only keep edges that reference valid nodes.
+    edges = graphLinks(e.edges, allNodeIDs);
 
     // 3. Determine which nodes are actually used in edges
     const usedNodeIDs = new Set();
@@ -293,6 +298,22 @@ async function loadData() {
     populateChannelDropdown();
 }
 
+
+// The API's links between the nodes given, for the chart. Each is one way,
+// drawn as the links' mode says (linkStyle); both ways, they bend apart.
+function graphLinks(apiEdges, nodeIDs) {
+    const links = new Set(apiEdges.map(ed => `${ed.from}>${ed.to}`));
+    return apiEdges
+        .filter(ed => nodeIDs.has(String(ed.from)) && nodeIDs.has(String(ed.to)))
+        .map(ed => ({
+            source: String(ed.from),
+            target: String(ed.to),
+            edgeType: ed.type,
+            count: ed.count,
+            snr: ed.snr,
+            curveness: links.has(`${ed.to}>${ed.from}`) ? 0.15 : 0
+        }));
+}
 
 // -----------------------------------
 // CHANNEL FILTER
@@ -324,6 +345,7 @@ function populateChannelDropdown() {
 
 function filterByChannel() {
     selectedChannel = document.getElementById("channel-select").value;
+    showRoutes(null);
 
     filteredNodes = selectedChannel ? nodes.filter(n => n.channel === selectedChannel) : nodes;
 
@@ -347,14 +369,23 @@ function filterByChannel() {
 // heard it. The choice is kept in this browser.
 const MODE_KEY = "nodegraphLinks";
 let linkMode = "type";
+// How links are drawn now: by the mode picked, or a node's routes' own way.
+function drawMode() {
+    return routes ? "routes" : linkMode;
+}
 function linkStyle(e) {
     const neighbor = e.edgeType === "neighbor";
     const base = { curveness: e.curveness };
-    if (linkMode === "use") return neighbor
+    const mode = drawMode();
+    // A node's routes are few: everything at once reads, and none of their
+    // links is faded, as most went through once.
+    if (mode === "routes") return { ...base, type: "solid", width: Math.min(8, 1.5 + 1.5 * Math.log2(e.count || 1)),
+        color: meshSnrColor(e.snr), opacity: 0.9 };
+    if (mode === "use") return neighbor
         ? { ...base, type: "dotted", width: 1, color: "gray", opacity: 0.25 }
         : { ...base, type: "solid", width: Math.min(10, 1 + 2 * Math.log2(e.count || 1)), color: "orange",
             opacity: e.count > 1 ? 0.85 : 0.15 };
-    if (linkMode === "snr") return { ...base, type: neighbor ? "dotted" : "solid", width: 2,
+    if (mode === "snr") return { ...base, type: neighbor ? "dotted" : "solid", width: 2,
         color: meshSnrColor(e.snr), opacity: 0.8 };
     return { type: "solid", width: 2, color: neighbor ? "gray" : "orange", opacity: 0.7, curveness: 0 };
 }
@@ -381,20 +412,19 @@ function linkStyle(e) {
 // FORCE GRAPH UPDATE
 // -----------------------------------
 function updateChart() {
+    // A picked node's links stand out, but not over its routes: they are all
+    // that is shown, and they are all about it.
+    const focus = routes ? null : lastSelectedNode;
     const updatedNodes = filteredNodes.map(n => {
         let opacity = 1;
-        let borderColor = "transparent";
+        let borderColor = n.name === lastSelectedNode ? colors.selection : "transparent";
 
-        if (lastSelectedNode) {
+        if (focus && n.name !== focus) {
             const connected = filteredEdges.some(
-                e => (e.source === n.name && e.target === lastSelectedNode) ||
-                     (e.target === n.name && e.source === lastSelectedNode)
+                e => (e.source === n.name && e.target === focus) ||
+                     (e.target === n.name && e.source === focus)
             );
-            if (n.name === lastSelectedNode) {
-                borderColor = colors.selection;
-            } else if (!connected) {
-                opacity = 0.3;
-            }
+            if (!connected) opacity = 0.3;
         }
 
         return {
@@ -405,23 +435,21 @@ function updateChart() {
 
     // By type, a pair of nodes linked both ways is one line, the first.
     const pairs = new Set();
-    const shown = linkMode !== "type" ? filteredEdges : filteredEdges.filter(e => {
+    const shown = drawMode() !== "type" ? filteredEdges : filteredEdges.filter(e => {
         const pair = e.source < e.target ? `${e.source}-${e.target}` : `${e.target}-${e.source}`;
         return !pairs.has(pair) && pairs.add(pair);
     });
     const updatedEdges = shown.map(e => {
-        const connected =
-            lastSelectedNode &&
-            (e.source === lastSelectedNode || e.target === lastSelectedNode);
+        const connected = focus && (e.source === focus || e.target === focus);
 
         const style = linkStyle(e);
-        const arrow = linkMode !== "type" && e.edgeType === "traceroute";
+        const arrow = drawMode() !== "type" && e.edgeType === "traceroute";
         return {
             ...e,
             symbol: arrow ? ["none", "arrow"] : "none",
             symbolSize: [0, arrow ? 5 + style.width : 0],
             // With a node picked, its links stand out; with none, all show.
-            lineStyle: { ...style, opacity: lastSelectedNode ? (connected ? 1 : 0.1) : style.opacity }
+            lineStyle: { ...style, opacity: focus ? (connected ? 1 : 0.1) : style.opacity }
         };
     });
 
@@ -449,7 +477,7 @@ function nodeName(id) {
     return n ? (n.long_name || n.short_name || n.name) : id;
 }
 function graphTip(p) {
-    if (p.dataType === "edge" && linkMode === "type") {
+    if (p.dataType === "edge" && drawMode() === "type") {
         const kind = p.data.edgeType === "neighbor" ? "Neighbor link" : "Traceroute route";
         return meshTip({title: `${nodeName(p.data.source)} ↔ ${nodeName(p.data.target)}`,
             rows: [[MeshI18n.t(kind), "", `<span style="display:inline-block;width:12px;height:3px;margin-right:6px;border-radius:2px;background:${p.data.lineStyle.color}"></span>`]]});
@@ -469,6 +497,55 @@ function graphTip(p) {
         aside: selectedChannel ? null : n.channel,
         rows: [[MeshI18n.t("Role"), n.role || "—", p.marker]]});
 }
+
+// -----------------------------------
+// ROUTES OF A NODE
+// -----------------------------------
+// Only the traceroutes to a node, or from it, as the API counts them for it:
+// their links and the nodes on them, whatever their channel, as a route goes
+// across channels. Changing the channel or closing the node's card brings the
+// whole graph back.
+function showRoutes(next) {
+    routes = next;
+    document.querySelector(".graph-stage").classList.toggle("is-routes", !!next);
+    document.getElementById("legend").dataset.mode = drawMode();
+    const token = ++routesToken;
+    document.querySelectorAll(".graph-routes > button").forEach(b =>
+        b.setAttribute("aria-pressed", String(!!next && b.dataset.routes === next.dir)));
+    document.getElementById("graph-routes-note").textContent = "";
+    return token;
+}
+document.querySelectorAll(".graph-routes > button").forEach(button => button.addEventListener("click", async () => {
+    const node = lastSelectedNode;
+    if (!node) return;
+    if (routes && routes.node === node && routes.dir === button.dataset.routes) {
+        filterByChannel();
+        updateSelectedNode(node);
+        return;
+    }
+    const token = showRoutes({ node, dir: button.dataset.routes });
+    let found;
+    try {
+        found = await fetch(`/api/v1/edges?type=traceroute&${button.dataset.routes}=${encodeURIComponent(node)}`)
+            .then(r => r.json());
+    } catch (err) {
+        console.error("Failed to load the node's routes", node, err);
+        return;
+    }
+    if (token !== routesToken) return;
+    const known = new Set(nodes.map(n => n.name));
+    filteredEdges = graphLinks(found.edges || [], known);
+    const onRoutes = new Set(filteredEdges.flatMap(e => [e.source, e.target]));
+    onRoutes.add(node);
+    filteredNodes = nodes.filter(n => onRoutes.has(n.name));
+    // To a node no answer of which was heard, only the stretches heard on
+    // the way show, and it stands apart.
+    const note = !filteredEdges.length ? "No traceroutes in the latest 12 hours."
+        : button.dataset.routes === "target" && !filteredEdges.some(e => e.source === node || e.target === node)
+            ? "No answer from this node was heard: these are the stretches heard on the way." : "";
+    document.getElementById("graph-routes-note").textContent = note && MeshI18n.t(note);
+    updateSelectedNode(node);
+}));
 
 // -----------------------------------
 // CLICK EVENTS
@@ -494,10 +571,13 @@ function updateSelectedNode(id) {
     document.getElementById("node-hw-model").innerText = n.hw_model || "—";
     document.getElementById("node-channel").innerText = n.channel || "—";
     document.getElementById("node-info-link").href = `/node/${encodeURIComponent(n.node_id)}`;
+    document.querySelectorAll(".graph-routes > button").forEach(b =>
+        b.setAttribute("aria-pressed", String(routes?.node === id && b.dataset.routes === routes.dir)));
     document.getElementById("node-info").hidden = false;
 }
 
 function clearSelectedNode() {
+    if (routes) return filterByChannel();
     lastSelectedNode = null;
     updateChart();
     document.getElementById("node-info").hidden = true;
