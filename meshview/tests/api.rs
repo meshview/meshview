@@ -1382,22 +1382,89 @@ async fn edges_are_traceroute_hops_and_reported_neighbours() {
     let api = api().await;
     let now = now_us();
 
-    // A finished traceroute 111 -> 444 -> 222, its answer stored from 222 to 111.
-    api.exec("INSERT INTO packet (id, portnum, from_node_id, to_node_id) VALUES (9, 70, 222, 111)")
+    // A traceroute 111 -> 444 -> 222 and back: its request heard by 333 after
+    // 444, and by 444 itself, which adds itself to the route; then its answer,
+    // from 222 to 111, which names the request and brings both ways, with an
+    // SNR for each step (in quarters of a dB).
+    api.exec("INSERT INTO packet (id, portnum, from_node_id, to_node_id) VALUES (8, 70, 111, 222)")
         .await;
-    let route = RouteDiscovery {
+    let request = RouteDiscovery {
         route: vec![444],
+        snr_towards: vec![24],
         ..Default::default()
     };
-    sqlx::query(
-        "INSERT INTO traceroute (packet_id, gateway_node_id, done, route, import_time_us) \
-         VALUES (9, 333, 1, ?, ?)",
-    )
-    .bind(route.encode_to_vec())
-    .bind(now)
-    .execute(&api.pool)
-    .await
-    .unwrap();
+    for (gateway, at) in [(333, now - 3), (444, now - 2)] {
+        sqlx::query(
+            "INSERT INTO traceroute (packet_id, gateway_node_id, done, route, import_time_us) \
+             VALUES (8, ?, 0, ?, ?)",
+        )
+        .bind(gateway)
+        .bind(request.encode_to_vec())
+        .bind(at)
+        .execute(&api.pool)
+        .await
+        .unwrap();
+    }
+    let answer = |id: u32, request_id: u32, route: RouteDiscovery| {
+        let packet = MeshPacket {
+            id,
+            from: 222,
+            to: 111,
+            payload_variant: Some(PayloadVariant::Decoded(Data {
+                portnum: PortNum::TracerouteApp as i32,
+                payload: route.encode_to_vec(),
+                request_id,
+                ..Default::default()
+            })),
+            ..Default::default()
+        };
+        (packet.encode_to_vec(), route.encode_to_vec())
+    };
+    // And another one, whose request no gateway heard: the way there only.
+    for (id, request_id, route, at) in [
+        (
+            9,
+            8,
+            RouteDiscovery {
+                route: vec![444],
+                snr_towards: vec![24, 16],
+                route_back: vec![444],
+                snr_back: vec![20, 12],
+            },
+            now - 1,
+        ),
+        (
+            12,
+            11,
+            RouteDiscovery {
+                route: vec![444],
+                snr_towards: vec![32, 16],
+                ..Default::default()
+            },
+            now,
+        ),
+    ] {
+        let (packet, route) = answer(id, request_id, route);
+        sqlx::query(
+            "INSERT INTO packet (id, portnum, from_node_id, to_node_id, payload) \
+             VALUES (?, 70, 222, 111, ?)",
+        )
+        .bind(i64::from(id))
+        .bind(packet)
+        .execute(&api.pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO traceroute (packet_id, gateway_node_id, done, route, import_time_us) \
+             VALUES (?, 333, 1, ?, ?)",
+        )
+        .bind(i64::from(id))
+        .bind(route)
+        .bind(at)
+        .execute(&api.pool)
+        .await
+        .unwrap();
+    }
 
     // Node 500 reports 600 as a neighbour.
     let report = MeshPacket {
@@ -1408,6 +1475,7 @@ async fn edges_are_traceroute_hops_and_reported_neighbours() {
                 node_id: 500,
                 neighbors: vec![Neighbor {
                     node_id: 600,
+                    snr: 6.3,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -1431,15 +1499,19 @@ async fn edges_are_traceroute_hops_and_reported_neighbours() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         body["edges"],
+        // Each traceroute once however many heard it, and the middle SNR.
         json!([
-            {"from": 111, "to": 444, "type": "traceroute"},
-            {"from": 444, "to": 222, "type": "traceroute"},
-            {"from": 600, "to": 500, "type": "neighbor"},
+            {"from": 111, "to": 444, "type": "traceroute", "count": 2, "snr": 7.0},
+            {"from": 444, "to": 333, "type": "traceroute", "count": 1, "snr": null},
+            {"from": 444, "to": 222, "type": "traceroute", "count": 2, "snr": 4.0},
+            {"from": 222, "to": 444, "type": "traceroute", "count": 1, "snr": 5.0},
+            {"from": 444, "to": 111, "type": "traceroute", "count": 1, "snr": 3.0},
+            {"from": 600, "to": 500, "type": "neighbor", "count": null, "snr": 6.3},
         ])
     );
     assert_eq!(
         api.get("/api/v1/edges?type=neighbor&node_id=500").await.1["edges"],
-        json!([{"from": 600, "to": 500, "type": "neighbor"}])
+        json!([{"from": 600, "to": 500, "type": "neighbor", "count": null, "snr": 6.3}])
     );
     assert_eq!(
         api.get("/api/v1/edges?type=bogus").await.1,
@@ -1460,7 +1532,7 @@ async fn edges_are_traceroute_hops_and_reported_neighbours() {
             .as_array()
             .unwrap()
             .len(),
-        3
+        6
     );
 }
 

@@ -516,13 +516,13 @@ pub struct TopNode {
 }
 
 /// A link between two nodes, and how it is known.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, utoipa::ToSchema)]
 pub struct Edge {
-    /// One end: for a traceroute, the end nearer the node that started it;
-    /// for a neighbour, the neighbour.
+    /// The end the link is heard from: for a traceroute, the node it went
+    /// through first; for a neighbour, the neighbour.
     #[schema(example = 12345678)]
     pub from: i64,
-    /// The other end: for a neighbour, the node that reported it.
+    /// The end that heard it: for a neighbour, the node that reported it.
     #[schema(example = 87654321)]
     pub to: i64,
     /// `traceroute` when a traceroute went through it, `neighbor` when a node
@@ -530,11 +530,23 @@ pub struct Edge {
     #[serde(rename = "type")]
     #[schema(example = "traceroute")]
     pub kind: &'static str,
+    /// How many traceroutes went through it, a request and its answer being
+    /// one; `null` for a neighbour.
+    #[schema(example = 4)]
+    pub count: Option<u32>,
+    /// The SNR, in dB, at `to` hearing `from`: the median of the traceroutes
+    /// that tell it, or the one in the neighbour's report; `null` when none
+    /// does.
+    #[schema(example = 6.25)]
+    pub snr: Option<f64>,
 }
 
 /// A traceroute row with its packet's endpoints, for drawing its links.
 #[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct TracerouteHop {
+    /// The packet's id, and the packet itself, whose answer names the request.
+    pub packet_id: Option<i64>,
+    pub payload: Option<Vec<u8>>,
     pub gateway_node_id: Option<i64>,
     pub done: Option<bool>,
     pub route: Option<Vec<u8>>,

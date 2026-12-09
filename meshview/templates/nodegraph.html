@@ -17,8 +17,8 @@ body.mesh-graph-page { height:100dvh; overflow:hidden; }
 #mynetwork { position:absolute; inset:0; }
 .graph-float { position:absolute; z-index:5; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); box-shadow:var(--mesh-shadow-card); color:var(--mesh-text); }
 
-/* Channel and search. */
-.graph-find { top:16px; left:16px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:min(460px, calc(100% - 96px)); padding:8px; }
+/* What the links show, the channel and the search. */
+.graph-find { top:16px; left:16px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; width:min(640px, calc(100% - 96px)); padding:8px; }
 .graph-find .mesh-select { flex:0 1 170px; min-width:0; }
 .graph-find .mesh-input { flex:1 1 160px; min-width:0; }
 .graph-find .mesh-button { flex-shrink:0; }
@@ -43,17 +43,41 @@ body.mesh-graph-page { height:100dvh; overflow:hidden; }
 #node-info dd { margin:0; overflow-wrap:anywhere; }
 .graph-node-actions { margin-top:14px; font-size:13px; font-weight:600; }
 
-/* Legend: the links, a line between, and the roles; folded to its chevron. */
+/* Legend: how links are drawn and what it means, and the roles, a line
+   between each; folded to its chevron. Only the pieces of the links' mode
+   show. */
 #legend { left:16px; bottom:16px; display:flex; align-items:center; gap:14px; max-width:calc(100% - 32px); padding:8px 14px 8px 8px; font-size:12px; line-height:1.4; color:var(--mesh-nav-text); }
 .graph-legend-toggle { display:flex; align-items:center; justify-content:center; flex-shrink:0; align-self:stretch; width:22px; margin:-8px -6px -8px -8px; padding:0; border:0; border-radius:var(--mesh-radius) 0 0 var(--mesh-radius); background:transparent; color:var(--mesh-muted); }
 .graph-legend-toggle:hover { background:var(--mesh-surface-2); color:var(--mesh-text); }
 .graph-legend-toggle svg { width:16px; height:16px; transition:transform .2s ease; }
 .graph-legend-title { display:none; }
 .graph-legend-links { display:flex; flex-direction:column; gap:5px; flex-shrink:0; }
+/* What the links show: before the channel, or on phones atop the legend. */
+.graph-mode { display:inline-flex; flex-shrink:0; padding:2px; border:1px solid var(--mesh-border); border-radius:var(--mesh-radius-pill); background:var(--mesh-soft); }
+.graph-mode > button { padding:5px 12px; border:0; border-radius:var(--mesh-radius-pill); background:transparent; color:var(--mesh-text); font-size:13px; line-height:1.4; }
+.graph-mode > button:hover { color:var(--mesh-primary); }
+.graph-mode > button[aria-pressed="true"] { background:var(--mesh-primary); color:var(--mesh-surface); }
+#legend .graph-mode { display:none; }
+#legend[data-mode="type"] [data-for]:not([data-for~="type"]),
+#legend[data-mode="use"] [data-for]:not([data-for~="use"]),
+#legend[data-mode="snr"] [data-for]:not([data-for~="snr"]) { display:none; }
+/* The SNR bands of meshSnrColor (theme.js) in a row, their bounds under it. */
+.graph-snr-bar { position:relative; display:inline-flex; flex-shrink:0; width:120px; height:5px; margin:-2px 0 10px; border-radius:3px; overflow:visible; }
+.graph-snr-bar i { flex:1; }
+.graph-snr-bar i:first-child { border-radius:3px 0 0 3px; background:#ef4444; }
+.graph-snr-bar i:nth-child(2) { background:#f97316; }
+.graph-snr-bar i:nth-child(3) { background:#eab308; }
+.graph-snr-bar i:nth-child(4) { background:#84cc16; }
+.graph-snr-bar i:nth-child(5) { border-radius:0 3px 3px 0; background:#22c55e; }
+.graph-snr-bar b.is-unit { right:0; transform:none; }
+.graph-snr-bar b { position:absolute; top:7px; transform:translateX(-50%); color:var(--mesh-muted); font-size:9.5px; font-weight:400; line-height:1; font-variant-numeric:tabular-nums; }
 .graph-legend-divider { align-self:stretch; flex-shrink:0; width:1px; margin:-8px 0; background:var(--mesh-border); }
 .graph-legend-roles { display:grid; grid-template-columns:repeat(4,auto); gap:5px 16px; min-width:0; }
 .graph-legend-item { display:inline-flex; align-items:center; gap:7px; white-space:nowrap; }
-.graph-legend-line { display:inline-block; width:16px; height:3px; border-radius:2px; }
+.graph-legend-line { display:inline-block; width:18px; height:0; border-top:2px solid currentColor; }
+.graph-legend-line.is-neighbor { border-top-style:dotted; }
+.graph-legend-line.is-faint { opacity:.3; }
+.graph-legend-width { width:18px; height:8px; fill:currentColor; }
 .graph-legend-dot { display:inline-block; flex-shrink:0; width:10px; height:10px; border-radius:50%; }
 #legend.is-folded { gap:0; padding:8px; }
 #legend.is-folded .graph-legend-divider { display:none; }
@@ -83,6 +107,9 @@ body.mesh-graph-page { height:100dvh; overflow:hidden; }
     .graph-legend-roles { grid-template-columns:auto; }
     #legend.is-folded { padding:10px 12px; }
     #legend.is-folded :is(.graph-legend-links,.graph-legend-roles) { display:none; }
+    .graph-find .graph-mode { display:none; }
+    #legend .graph-mode { display:inline-flex; align-self:flex-start; margin-bottom:2px; }
+    #legend .graph-mode > button { padding:2px 10px; font-size:12px; }
     #legend.is-folded .graph-legend-toggle svg { transform:rotate(180deg); }
 }
 </style>
@@ -94,6 +121,11 @@ body.mesh-graph-page { height:100dvh; overflow:hidden; }
     <div id="mynetwork"></div>
 
     <form class="graph-float graph-find" role="search" onsubmit="event.preventDefault(); searchNode();">
+        <div class="graph-mode" role="group" aria-label="{{ "Links" | tr }}">
+            <button type="button" data-mode="type" aria-pressed="true">{{ "Type" | tr }}</button>
+            <button type="button" data-mode="use" aria-pressed="false">{{ "Usage" | tr }}</button>
+            <button type="button" data-mode="snr" aria-pressed="false">SNR</button>
+        </div>
         <select id="channel-select" class="mesh-select" aria-label="{{ "Channel" | tr }}" onchange="filterByChannel()"></select>
         <input type="search" id="node-search" class="mesh-input" aria-label="{{ "Search node..." | tr }}" placeholder="{{ "Search node..." | tr }}">
         <button type="submit" class="mesh-button is-icon-mobile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"/><path d="M21 21l-6 -6"/></svg><span class="mesh-button-label">{{ "Search" | tr }}</span></button>
@@ -119,8 +151,17 @@ body.mesh-graph-page { height:100dvh; overflow:hidden; }
     <div id="legend" class="graph-float" role="group" aria-label="{{ "Legend" | tr }}">
         <button type="button" id="graph-legend-toggle" class="graph-legend-toggle" aria-controls="legend" aria-expanded="true" title="{{ "Legend" | tr }}" aria-label="{{ "Legend" | tr }}"><span class="graph-legend-title" aria-hidden="true">{{ "Legend" | tr }}</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6l6 6"/></svg></button>
         <div class="graph-legend-links">
-            <span class="graph-legend-item"><i class="graph-legend-line" style="background:orange"></i><span>{{ "Traceroute route" | tr }}</span></span>
-            <span class="graph-legend-item"><i class="graph-legend-line" style="background:gray"></i><span>{{ "Neighbor link" | tr }}</span></span>
+            <div class="graph-mode" role="group" aria-label="{{ "Links" | tr }}">
+                <button type="button" data-mode="type" aria-pressed="true">{{ "Type" | tr }}</button>
+                <button type="button" data-mode="use" aria-pressed="false">{{ "Usage" | tr }}</button>
+                <button type="button" data-mode="snr" aria-pressed="false">SNR</button>
+            </div>
+            <span class="graph-legend-item" data-for="type"><i class="graph-legend-line" style="color:orange"></i><span>{{ "Traceroute route" | tr }}</span></span>
+            <span class="graph-legend-item" data-for="type"><i class="graph-legend-line" style="color:gray"></i><span>{{ "Neighbor link" | tr }}</span></span>
+            <span class="graph-legend-item" data-for="use" style="color:orange"><svg class="graph-legend-width" viewBox="0 0 18 8" aria-hidden="true"><path d="M0 3.5L18 0V8L0 4.5Z"/></svg><span style="color:var(--mesh-nav-text)">{{ "More traceroutes" | tr }}</span></span>
+            <span class="graph-legend-item" data-for="use"><i class="graph-legend-line is-faint" style="color:orange"></i><span>{{ "One traceroute" | tr }}</span></span>
+            <span class="graph-legend-item" data-for="snr"><i class="graph-legend-line is-neighbor"></i><span>{{ "Neighbor link" | tr }}</span></span>
+            <span class="graph-legend-item" data-for="snr"><span class="visually-hidden">SNR (dB): &lt; −10, −10, −5, 0, 5, ≥ 5</span><span class="graph-snr-bar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><b style="left:20%">−10</b><b style="left:40%">−5</b><b style="left:60%">0</b><b style="left:80%">5</b><b class="is-unit">dB</b></span></span>
         </div>
         <span class="graph-legend-divider" aria-hidden="true"></span>
         <div class="graph-legend-roles">
@@ -143,8 +184,6 @@ const chart = initMeshChart(document.getElementById("mynetwork"));
 // COLOR + ROLE HELPERS
 // -----------------------------------
 const colors = {
-    // The map's colours for the same links.
-    edge: { traceroute:"orange", neighbor:"gray" },
     role: {
         ROUTER:"#ff5733",
         ROUTER_LATE:"#b65224",
@@ -218,7 +257,9 @@ async function loadData() {
 
     const allNodeIDs = new Set(nodes.map(n => n.name));
 
-    // 2. Only keep edges that reference valid nodes
+    // 2. Only keep edges that reference valid nodes. Each is one way, drawn
+    //    as the links' mode says (linkStyle); both ways, they bend apart.
+    const links = new Set(e.edges.map(ed => `${ed.from}>${ed.to}`));
     edges = e.edges
         .filter(ed =>
             allNodeIDs.has(String(ed.from)) &&
@@ -228,12 +269,9 @@ async function loadData() {
             source: String(ed.from),
             target: String(ed.to),
             edgeType: ed.type,
-            originalColor: colors.edge[ed.type] || "#ccc",
-            lineStyle: {
-                width: 2,
-                color: colors.edge[ed.type] || "#ccc",
-                opacity: 1
-            }
+            count: ed.count,
+            snr: ed.snr,
+            curveness: links.has(`${ed.to}>${ed.from}`) ? 0.15 : 0
         }));
 
     // 3. Determine which nodes are actually used in edges
@@ -299,6 +337,47 @@ function filterByChannel() {
 }
 
 // -----------------------------------
+// LINKS' MODE
+// -----------------------------------
+// What the links show, one thing at a time, as all of them at once hide each
+// other: their type, as the map does, each pair of nodes once and straight;
+// how many traceroutes went through each, its width, those of only one faded
+// so the busy ones stand out; or the SNR heard on each, its colour. Those two
+// draw each way on its own, a traceroute's with an arrow to the node that
+// heard it. The choice is kept in this browser.
+const MODE_KEY = "nodegraphLinks";
+let linkMode = "type";
+function linkStyle(e) {
+    const neighbor = e.edgeType === "neighbor";
+    const base = { curveness: e.curveness };
+    if (linkMode === "use") return neighbor
+        ? { ...base, type: "dotted", width: 1, color: "gray", opacity: 0.25 }
+        : { ...base, type: "solid", width: Math.min(10, 1 + 2 * Math.log2(e.count || 1)), color: "orange",
+            opacity: e.count > 1 ? 0.85 : 0.15 };
+    if (linkMode === "snr") return { ...base, type: neighbor ? "dotted" : "solid", width: 2,
+        color: meshSnrColor(e.snr), opacity: 0.8 };
+    return { type: "solid", width: 2, color: neighbor ? "gray" : "orange", opacity: 0.7, curveness: 0 };
+}
+(() => {
+    const legend = document.getElementById("legend");
+    // Two of them, one for wide screens and one for phones, always alike.
+    const buttons = document.querySelectorAll(".graph-mode > button");
+    const press = mode => {
+        linkMode = mode;
+        legend.dataset.mode = mode;
+        buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === mode)));
+    };
+    let saved = null;
+    try { saved = localStorage.getItem(MODE_KEY); } catch (_) { /* storage unavailable */ }
+    press([...buttons].some(b => b.dataset.mode === saved) ? saved : "type");
+    buttons.forEach(b => b.addEventListener("click", () => {
+        press(b.dataset.mode);
+        try { localStorage.setItem(MODE_KEY, b.dataset.mode); } catch (_) { /* storage unavailable */ }
+        updateChart();
+    }));
+})();
+
+// -----------------------------------
 // FORCE GRAPH UPDATE
 // -----------------------------------
 function updateChart() {
@@ -324,15 +403,25 @@ function updateChart() {
         };
     });
 
-    const updatedEdges = filteredEdges.map(e => {
+    // By type, a pair of nodes linked both ways is one line, the first.
+    const pairs = new Set();
+    const shown = linkMode !== "type" ? filteredEdges : filteredEdges.filter(e => {
+        const pair = e.source < e.target ? `${e.source}-${e.target}` : `${e.target}-${e.source}`;
+        return !pairs.has(pair) && pairs.add(pair);
+    });
+    const updatedEdges = shown.map(e => {
         const connected =
             lastSelectedNode &&
             (e.source === lastSelectedNode || e.target === lastSelectedNode);
 
+        const style = linkStyle(e);
+        const arrow = linkMode !== "type" && e.edgeType === "traceroute";
         return {
             ...e,
+            symbol: arrow ? ["none", "arrow"] : "none",
+            symbolSize: [0, arrow ? 5 + style.width : 0],
             // With a node picked, its links stand out; with none, all show.
-            lineStyle: { ...e.lineStyle, opacity: lastSelectedNode ? (connected ? 1 : 0.1) : 0.7 }
+            lineStyle: { ...style, opacity: lastSelectedNode ? (connected ? 1 : 0.1) : style.opacity }
         };
     });
 
@@ -342,7 +431,10 @@ function updateChart() {
         series: [{
             type: "graph",
             layout: "force",
+            // Dragging a node moves it, to untangle the graph, and the layout
+            // goes on from there; dragging anywhere else moves the graph.
             roam: true,
+            draggable: true,
             data: updatedNodes,
             links: updatedEdges,
             force: { repulsion: 200, edgeLength: [80, 120] }
@@ -357,10 +449,19 @@ function nodeName(id) {
     return n ? (n.long_name || n.short_name || n.name) : id;
 }
 function graphTip(p) {
-    if (p.dataType === "edge") {
+    if (p.dataType === "edge" && linkMode === "type") {
         const kind = p.data.edgeType === "neighbor" ? "Neighbor link" : "Traceroute route";
         return meshTip({title: `${nodeName(p.data.source)} ↔ ${nodeName(p.data.target)}`,
-            rows: [[MeshI18n.t(kind), "", `<span style="display:inline-block;width:12px;height:3px;margin-right:6px;border-radius:2px;background:${p.data.originalColor}"></span>`]]});
+            rows: [[MeshI18n.t(kind), "", `<span style="display:inline-block;width:12px;height:3px;margin-right:6px;border-radius:2px;background:${p.data.lineStyle.color}"></span>`]]});
+    }
+    if (p.dataType === "edge") {
+        const e = p.data;
+        const kind = e.edgeType === "neighbor" ? "Neighbor link" : "Traceroute route";
+        const number = value => value.toLocaleString(MeshI18n.language, { maximumFractionDigits: 2 });
+        return meshTip({title: `${nodeName(e.source)} → ${nodeName(e.target)}`,
+            rows: [[MeshI18n.t(kind), "", `<span style="display:inline-block;width:12px;height:0;margin-right:6px;border-top:2px ${e.lineStyle.type} ${e.lineStyle.color}"></span>`],
+                ...(e.count != null ? [[MeshI18n.t("Traceroutes"), number(e.count)]] : []),
+                ...(e.snr != null ? [["SNR", `${number(e.snr)} dB`]] : [])]});
     }
     const n = p.data;
     return meshTip({title: n.long_name || n.short_name || n.name,

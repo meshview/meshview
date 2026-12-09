@@ -17,7 +17,7 @@ use meshview_proto::meshtastic::mesh_packet::PayloadVariant;
 use meshview_proto::meshtastic::{MeshPacket, NeighborInfo, PortNum};
 use meshview_proto::wire;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use utoipa::ToSchema;
@@ -34,42 +34,81 @@ const NEIGHBOR: &str = "neighbor";
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Edges {
-    /// The links, each once.
+    /// The links, each once each way.
     pub edges: Vec<Edge>,
 }
 
 /// The links, in the order they were first heard: traceroutes' first, the
 /// oldest first, then neighbours', the latest report first. A link known both
-/// ways is listed once, as the first.
+/// as a traceroute's and as a neighbour's is listed once, as a traceroute's.
 async fn build(db: &Reader, kind: Option<&'static str>) -> anyhow::Result<Vec<Edge>> {
     let since_us = now_us() - WINDOW_US;
     let mut edges = Vec::new();
     let mut known = HashSet::new();
-    let mut add = |from: i64, to: i64, kind: &'static str| {
+    // How many traceroutes went through each of their links, and the SNRs.
+    let mut through: HashMap<(i64, i64), (u32, Vec<f64>)> = HashMap::new();
+    let mut add = |from: i64, to: i64, kind: &'static str, snr: Option<f64>| {
         if known.insert((from, to)) {
-            edges.push(Edge { from, to, kind });
+            edges.push(Edge {
+                from,
+                to,
+                kind,
+                count: None,
+                snr,
+            });
         }
     };
 
     if kind.is_none_or(|kind| kind == TRACEROUTE) {
+        // Each traceroute's links, with the first SNR any report of it gave
+        // for each: every gateway that heard it reports it, and its answer is
+        // another packet that brings the way there again.
+        let mut traceroutes: HashMap<i64, HashMap<(i64, i64), Option<f64>>> = HashMap::new();
         for row in db.traceroutes_since(since_us).await? {
             let Some(route) = row.route.as_deref().and_then(decode::route) else {
                 continue;
             };
-            if !row.has_packet {
+            let (true, Some(packet_id)) = (row.has_packet, row.packet_id) else {
                 continue;
-            }
+            };
+            let done = row.done == Some(true);
+            let request = done
+                .then(|| answered_request(row.payload.as_deref()))
+                .flatten()
+                .unwrap_or(packet_id);
+
             let hops: Vec<i64> = route.route.iter().map(|&hop| i64::from(hop)).collect();
-            let path = traceroute::forward_path(
+            let there = traceroute::forward_path(
                 row.from_node_id,
                 row.to_node_id,
                 &hops,
-                row.done == Some(true),
+                done,
                 row.gateway_node_id,
             );
-            for (a, b) in traceroute::edges(&path) {
-                add(a, b, TRACEROUTE);
+            let mut links: Vec<_> = traceroute::links(&there, &route.snr_towards).collect();
+            // An answer went the other way through its own links, as far as
+            // the gateway heard it.
+            if done {
+                let hops: Vec<i64> = route.route_back.iter().map(|&hop| i64::from(hop)).collect();
+                let complete =
+                    traceroute::return_is_complete(route.snr_back.len(), route.route_back.len());
+                let back =
+                    traceroute::return_path(row.from_node_id, row.to_node_id, &hops, complete);
+                links.extend(traceroute::links(&back, &route.snr_back));
             }
+
+            let heard = traceroutes.entry(request).or_default();
+            for ((a, b), snr) in links {
+                add(a, b, TRACEROUTE, None);
+                let known = heard.entry((a, b)).or_default();
+                *known = known.or(snr);
+            }
+        }
+
+        for (link, snr) in traceroutes.into_values().flatten() {
+            let (count, snrs) = through.entry(link).or_default();
+            *count += 1;
+            snrs.extend(snr);
         }
     }
 
@@ -108,29 +147,68 @@ async fn build(db: &Reader, kind: Option<&'static str>) -> anyhow::Result<Vec<Ed
             };
             reported.insert(reporter);
             for neighbor in info.neighbors {
-                add(i64::from(neighbor.node_id), reporter, NEIGHBOR);
+                // In dB already, as a float: to the hundredth, which the
+                // float's own digits beyond are not.
+                let snr = f64::from(neighbor.snr);
+                let snr = snr.is_finite().then(|| (snr * 100.0).round() / 100.0);
+                add(i64::from(neighbor.node_id), reporter, NEIGHBOR, snr);
             }
         }
     }
 
+    for edge in &mut edges {
+        if let Some((count, snrs)) = through.remove(&(edge.from, edge.to)) {
+            edge.count = Some(count);
+            edge.snr = median(snrs);
+        }
+    }
     Ok(edges)
+}
+
+/// The request a traceroute's answer answers, from the stored packet.
+fn answered_request(payload: Option<&[u8]>) -> Option<i64> {
+    let packet = wire::decode::<MeshPacket>("meshtastic.MeshPacket", payload?)?;
+    match packet.payload_variant {
+        Some(PayloadVariant::Decoded(data)) if data.request_id != 0 => {
+            Some(i64::from(data.request_id))
+        }
+        _ => None,
+    }
+}
+
+/// The middle of some SNRs, or the mean of the middle two.
+fn median(mut snrs: Vec<f64>) -> Option<f64> {
+    snrs.sort_by(f64::total_cmp);
+    let middle = snrs.len() / 2;
+    match snrs.len() {
+        0 => None,
+        n if n % 2 == 1 => Some(snrs[middle]),
+        _ => Some((snrs[middle - 1] + snrs[middle]) / 2.0),
+    }
 }
 
 /// Links
 ///
 /// The links between nodes in the latest 12 hours: those a traceroute went
-/// through, from the node that started it, and those a node reported having
-/// with its neighbours, from the neighbour to it. Built at most once a minute, so a new
-/// link can take a minute to show.
+/// through, the way the packet went, and those a node reported having with its
+/// neighbours, from the neighbour to it. A link is one way: a link both ways
+/// is listed once each way, as each way has its own SNR. Built at most once a
+/// minute, so a new link can take a minute to show.
 ///
 /// A finished traceroute is heard as its answer, which goes the other way, so
-/// its links run from the answer's `to`, through its route, to its `from`.
-/// Hops the mesh could not name come as `0xFFFFFFFF`: the links on either side
-/// of one are left out, because the nodes around an unknown hop are not
-/// neighbours.
+/// its links there run from the answer's `to`, through its route, to its
+/// `from`; and its links back from its `from` through its way back, as far as
+/// the gateway heard it. Hops the mesh could not name come as `0xFFFFFFFF`:
+/// the links on either side of one are left out, because the nodes around an
+/// unknown hop are not neighbours.
+///
+/// A traceroute's `count` is how many went through it: each once, however many
+/// gateways heard it, its request and its answer together. It says what the
+/// traceroutes of the mesh found, not how much traffic the link carries.
 ///
 /// Neighbour links come from each node's latest neighbour info report (port
-/// 71) in the window, which lists its neighbours of the moment.
+/// 71) in the window, which lists its neighbours of the moment, with the SNR
+/// it heard each with.
 ///
 /// A node with no links, or that is not there, gets none, with 200.
 #[utoipa::path(
@@ -144,8 +222,8 @@ async fn build(db: &Reader, kind: Option<&'static str>) -> anyhow::Result<Vec<Ed
     responses(
         (status = 200, description = "The links", body = Edges, example = json!({
             "edges": [
-                {"from": 12345678, "to": 87654321, "type": "traceroute"},
-                {"from": 11111111, "to": 22222222, "type": "neighbor"},
+                {"from": 12345678, "to": 87654321, "type": "traceroute", "count": 4, "snr": 6.25},
+                {"from": 11111111, "to": 22222222, "type": "neighbor", "count": null, "snr": -3.5},
             ],
         })),
         (status = 400, description = "`node_id` is not an integer", body = ErrorBody),

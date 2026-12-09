@@ -193,6 +193,17 @@
             + `<span class="mesh-tip-label">${esc(label)}</span><b>${esc(value)}</b></div>`).join('')
         + (note ? `<div class="mesh-tip-note">${esc(note)}</div>` : '');
 
+    // A colour for an SNR, in dB, in the bands the SNR legends show: grey
+    // when there is none.
+    window.meshSnrColor = snr => {
+        if (snr == null || !Number.isFinite(Number(snr))) return '#94a3b8';
+        if (snr >= 5) return '#22c55e';
+        if (snr >= 0) return '#84cc16';
+        if (snr >= -5) return '#eab308';
+        if (snr >= -10) return '#f97316';
+        return '#ef4444';
+    };
+
     // ECharts' own tooltips in that shape too, numbers in the page's language.
     const number = value => {
         const v = Array.isArray(value) ? value[value.length - 1] : value;

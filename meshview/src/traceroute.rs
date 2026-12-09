@@ -52,12 +52,21 @@ pub fn endpoints(from: Option<i64>, to: Option<i64>, done: bool) -> (Option<i64>
     if done { (to, from) } else { (from, to) }
 }
 
-/// Consecutive pairs of a path, leaving out the links through a hop that could
-/// not be told.
-pub fn edges(path: &[i64]) -> impl Iterator<Item = (i64, i64)> + '_ {
+/// Consecutive pairs of a path, each with the SNR its second node heard the
+/// first with, from `snrs` in quarters of a dB as the firmware sends them, one
+/// per step: missing or unknown ones are `None`. The links through a hop that
+/// could not be told are left out.
+pub fn links<'a>(
+    path: &'a [i64],
+    snrs: &'a [i32],
+) -> impl Iterator<Item = ((i64, i64), Option<f64>)> + 'a {
     path.windows(2)
-        .map(|pair| (pair[0], pair[1]))
-        .filter(|(a, b)| *a != UNKNOWN_HOP && *b != UNKNOWN_HOP)
+        .enumerate()
+        .map(|(step, pair)| {
+            let snr = snrs.get(step).copied().and_then(snr_db);
+            ((pair[0], pair[1]), snr)
+        })
+        .filter(|((a, b), _)| *a != UNKNOWN_HOP && *b != UNKNOWN_HOP)
 }
 
 /// What the firmware puts in an SNR it could not tell, `INT8_MIN`
@@ -116,6 +125,17 @@ mod tests {
     #[test]
     fn unknown_hops_break_the_links_through_them() {
         let path = [1, UNKNOWN_HOP, 2, 3];
-        assert_eq!(edges(&path).collect::<Vec<_>>(), [(2, 3)]);
+        assert_eq!(
+            links(&path, &[8, 12, -128]).collect::<Vec<_>>(),
+            [((2, 3), None)]
+        );
+    }
+
+    #[test]
+    fn links_carry_the_snr_of_their_step() {
+        assert_eq!(
+            links(&[1, 2, 3], &[25]).collect::<Vec<_>>(),
+            [((1, 2), Some(6.25)), ((2, 3), None)]
+        );
     }
 }

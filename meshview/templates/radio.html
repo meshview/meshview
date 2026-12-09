@@ -816,16 +816,6 @@ let radioMapLayer = null;
 let radioMapToken = 0;
 let radioMapScheduled = false;
 
-// A colour for a mean SNR, in the bands the legend shows.
-function snrColor(snr) {
-    if (snr == null || !Number.isFinite(Number(snr))) return "#94a3b8";
-    if (snr >= 5) return "#22c55e";
-    if (snr >= 0) return "#84cc16";
-    if (snr >= -5) return "#eab308";
-    if (snr >= -10) return "#f97316";
-    return "#ef4444";
-}
-
 function nodeLatLng(node) {
     if (!node?.last_lat || !node?.last_long) return null;
     const lat = node.last_lat / 1e7;
@@ -958,7 +948,7 @@ async function renderRadioMap() {
         if (center) {
             for (const [kind, info] of Object.entries(kinds)) {
                 L.polyline(linkPath(center, position, LINK_BENDS[kind]), {
-                    color: snrColor(info.snr),
+                    color: meshSnrColor(info.snr),
                     weight: info.packets ? 2 + Math.min(4, Math.log10(info.packets + 1) * 1.6) : 2.5,
                     dashArray: LINK_DASHES[kind],
                     opacity: info.hint ? 0.25 : info.shared ? 0.4 : 0.85,
@@ -969,7 +959,7 @@ async function renderRadioMap() {
         const onlyHint = Object.values(kinds).every(info => info.hint);
         L.circleMarker(position, {
             radius: 7, color: "#fff", weight: 2, opacity: onlyHint ? 0.5 : 1, fillOpacity: onlyHint ? 0.35 : 1,
-            fillColor: snrColor(snrs.length ? Math.max(...snrs) : null),
+            fillColor: meshSnrColor(snrs.length ? Math.max(...snrs) : null),
         }).bindPopup(popup, { closeButton: false }).addTo(radioMapLayer);
     }
 
