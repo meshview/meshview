@@ -147,10 +147,10 @@ async fn snapshot_records_the_previous_utc_day_once() {
     let dir = TempDir::new().unwrap();
     let pool = database(&dir).await;
 
-    let today = Timestamp::now().to_zoned(TimeZone::UTC).date();
+    let today = Timestamp::now().to_zoned_datetime(TimeZone::UTC).date();
     let midnight = today
         .at(0, 0, 0, 0)
-        .to_zoned(TimeZone::UTC)
+        .to_zoned_datetime(TimeZone::UTC)
         .unwrap()
         .timestamp()
         .as_microsecond();
