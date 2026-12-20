@@ -18,6 +18,11 @@ use utoipa::ToSchema;
 pub(super) const DEFAULT_LIMIT: i64 = 50;
 pub(super) const MAX_LIMIT: i64 = 1000;
 
+/// How far back `contains` looks outside text messages, from `before` or now:
+/// no index serves it, so every packet in the window is read when nothing
+/// matches, however small `limit` is.
+const CONTAINS_WINDOW_US: i64 = 24 * 60 * 60 * 1_000_000;
+
 /// A node's long name as the pages get it: the name, null when the node has
 /// none, and empty when there is no such node at all.
 fn long_name(known: bool, name: Option<String>) -> Value {
@@ -113,7 +118,8 @@ pub struct Packets {
 /// `contains` ignores case. With `portnum=1` it is looked for in the text as
 /// shown, `<redacted>` included, among the packets read, so a page can come
 /// back short; otherwise in the stored bytes read as text, which is not a
-/// search of the decoded fields.
+/// search of the decoded fields, and only in the 24 hours before `before`, or
+/// before now: older packets are searched by passing an earlier `before`.
 ///
 /// A `packet_id` that is not there answers no packets, with 200.
 #[utoipa::path(
@@ -130,7 +136,7 @@ pub struct Packets {
         ("to_node_id" = Option<i64>, Query, description = "Only packets to this node, in decimal or 0x hex. Ignored if not a number."),
         ("node_id" = Option<i64>, Query, description = "Only packets from or to this node, in decimal or 0x hex. Ignored if not a number."),
         ("channel" = Option<String>, Query, description = "Only packets on this channel, exactly."),
-        ("contains" = Option<String>, Query, description = "Only packets with this text, ignoring case. For text messages, in what is shown; otherwise in the stored bytes."),
+        ("contains" = Option<String>, Query, description = "Only packets with this text, ignoring case. For text messages, in what is shown; otherwise in the stored bytes, in the 24 hours before `before`."),
     ),
     responses(
         (status = 200, description = "The packets", body = Packets, example = json!({
@@ -193,6 +199,14 @@ pub async fn packets(
     let node = |name| params.text(name).and_then(parse_db_int_any_base);
     let contains = params.text("contains");
     let texts = portnum == Some(1);
+    // Searched in the bytes, it is the window that bounds the work.
+    let since = match contains {
+        Some(_) if !texts => {
+            let window = before.unwrap_or_else(super::now_us) - CONTAINS_WINDOW_US;
+            Some(since.map_or(window, |since| since.max(window)))
+        }
+        _ => since,
+    };
 
     let rows = db
         .packets(&PacketQuery {

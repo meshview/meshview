@@ -826,6 +826,60 @@ async fn packets_are_counted_by_channel_and_destination() {
 }
 
 #[tokio::test]
+async fn contains_looks_one_day_back_from_before() {
+    let api = api().await;
+    const HOUR: i64 = 3_600_000_000;
+    let now = now_us();
+    // The same bytes an hour, two days and four days ago.
+    for (id, time) in [
+        (1_i64, now - HOUR),
+        (2, now - 48 * HOUR),
+        (3, now - 96 * HOUR),
+    ] {
+        sqlx::query(
+            "INSERT INTO packet (id, portnum, from_node_id, to_node_id, payload, channel, \
+             import_time_us) VALUES (?, 67, 7, 4294967295, x'00006d657368', 'LongFast', ?)",
+        )
+        .bind(id)
+        .bind(time)
+        .execute(&api.pool)
+        .await
+        .unwrap();
+    }
+    let ids = async |uri: String| -> Vec<i64> {
+        let (status, body) = api.get(&uri).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        body["packets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|packet| packet["id"].as_i64().unwrap())
+            .collect()
+    };
+
+    assert_eq!(ids("/api/v1/packets?contains=mesh".into()).await, [1]);
+    let before = now - 47 * HOUR;
+    assert_eq!(
+        ids(format!("/api/v1/packets?contains=mesh&before={before}")).await,
+        [2]
+    );
+    // A later since narrows the window; an earlier one does not widen it.
+    let since = now - 30 * 60_000_000;
+    assert!(
+        ids(format!("/api/v1/packets?contains=mesh&since={since}"))
+            .await
+            .is_empty()
+    );
+    let since = now - 200 * HOUR;
+    assert_eq!(
+        ids(format!("/api/v1/packets?contains=mesh&since={since}")).await,
+        [1]
+    );
+    // Without contains, every packet.
+    assert_eq!(ids("/api/v1/packets".into()).await, [1, 2, 3]);
+}
+
+#[tokio::test]
 async fn a_nodes_packets_are_those_from_and_to_it_newest_first() {
     let api = api().await;
     // Node 7's packets, from it and to it, alternating in time, one it sent
