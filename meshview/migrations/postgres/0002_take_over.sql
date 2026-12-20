@@ -27,6 +27,11 @@ DROP INDEX IF EXISTS idx_packet_seen_node_id;
 DROP INDEX IF EXISTS idx_packet_to_node_id;
 DROP INDEX IF EXISTS idx_packet_from_node_id;
 
+-- The packets of a channel, newest first; see the SQLite migration of the
+-- same number. The one the Python version added after 4.0 is this same index,
+-- and is kept.
+CREATE INDEX IF NOT EXISTS idx_packet_channel_time_us ON packet (channel, import_time_us DESC);
+
 -- Only the direct receptions, with what is shown of them; see the SQLite
 -- migration of the same number.
 CREATE INDEX IF NOT EXISTS idx_packet_seen_direct

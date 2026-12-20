@@ -20,9 +20,9 @@ What it does, in one transaction, so that it either all happens or none of it:
 - puts back the Python version's bookkeeping (alembic_version at 44612e74a798,
   migration_status, and the unused example table), exactly as Python creates it;
 - removes what Meshview added: its indexes (idx_traceroute_packet_id and those
-  on a node, or a port, and the time), the relay_node column of packet_seen
-  (who each sighting was heard from), the public_key column of node (each
-  node's latest key) and its index, its position_precision column, the
+  on a node, a port or a channel, and the time), the relay_node column of
+  packet_seen (who each sighting was heard from), the public_key column of node
+  (each node's latest key) and its index, its position_precision column, the
   job_run table (what its scheduled jobs did), the text_message table and its
   search index (the text messages kept for the chat to filter and search) and
   its own record of migrations, _sqlx_migrations;
@@ -78,6 +78,7 @@ RESTORE = [
     "DROP INDEX IF EXISTS idx_packet_seen_node_time_us",
     "DROP INDEX IF EXISTS idx_packet_to_node_time_us",
     "DROP INDEX IF EXISTS idx_packet_portnum_time_us",
+    "DROP INDEX IF EXISTS idx_packet_channel_time_us",
     "DROP INDEX IF EXISTS idx_packet_seen_direct",
     "DROP INDEX IF EXISTS idx_packet_seen_relayed",
     "DROP INDEX IF EXISTS idx_node_public_key",

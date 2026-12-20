@@ -38,6 +38,14 @@ DROP INDEX IF EXISTS idx_packet_seen_node_id;
 DROP INDEX IF EXISTS idx_packet_to_node_id;
 DROP INDEX IF EXISTS idx_packet_from_node_id;
 
+-- The packets of a channel, newest first, as the API lists them. Without it a
+-- channel was looked for in every packet, and one with none, such as a name
+-- mistyped, read the whole table to answer nothing. The Python version added
+-- an index of this name after 4.0, with the time descending: it is made again
+-- as the others here are, ascending, which SQLite reads either way.
+DROP INDEX IF EXISTS idx_packet_channel_time_us;
+CREATE INDEX idx_packet_channel_time_us ON packet (channel, import_time_us);
+
 -- A gateway's direct receptions, the packets it heard at no hops, are a small
 -- part of its sightings, and this index keeps only those, with what is shown of
 -- them: the node page's chart of them is answered from it alone, without
