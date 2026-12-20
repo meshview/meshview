@@ -548,12 +548,12 @@ async fn the_site_configuration_keeps_the_python_shapes() {
     // The presets' colours are built in, the 2.8 ones too.
     assert_eq!(body["site"]["map_channel_colors"]["longfast"], "#245ea8");
     assert_eq!(body["site"]["map_channel_colors"]["narrowfast"], "#7a4cc8");
-    assert_eq!(body["mqtt"]["server"], "mqtt.example.org");
-    assert!(body["mqtt"].get("password").is_none(), "no credentials");
+    // Only the site: nothing about the server, the broker least of all.
     assert_eq!(
-        body["cleanup"],
-        json!({"enabled": "false", "days_to_keep": "14", "hour": "2", "minute": "0", "vacuum": "false"})
+        body.as_object().unwrap().keys().collect::<Vec<_>>(),
+        ["site"]
     );
+    assert!(!body.to_string().contains("mqtt.example.org"));
 }
 
 #[tokio::test]

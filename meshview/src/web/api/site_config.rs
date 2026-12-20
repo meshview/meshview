@@ -4,9 +4,13 @@
 //! What the web pages need to know about this installation.
 //!
 //! The shapes and types are the Python version's, odd ones included: the
-//! switches are the strings `"true"` and `"false"` rather than booleans, and the
-//! cleanup's figures are strings too, because that is what its INI file gave it
-//! and what the pages have been written against.
+//! switches are the strings `"true"` and `"false"` rather than booleans,
+//! because that is what its INI file gave it and what the pages have been
+//! written against.
+//!
+//! Only `[site]` is answered. The Python version told the broker, its topics
+//! and the cleanup's schedule too, which no page reads and which describe the
+//! server rather than the site.
 
 use crate::config::Config;
 use crate::state::AppState;
@@ -63,10 +67,6 @@ const DEFAULT_TILE_ATTRIBUTION: &str =
 pub struct SiteConfig {
     /// `[site]`, with the map's tiles resolved.
     pub site: Site,
-    /// The broker the mesh is read from.
-    pub mqtt: Mqtt,
-    /// The daily cleanup.
-    pub cleanup: Cleanup,
 }
 
 /// `[site]`, as the pages read it.
@@ -181,37 +181,6 @@ pub struct Site {
     pub version: &'static str,
 }
 
-/// The broker, without its credentials.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct Mqtt {
-    /// The broker's host.
-    #[schema(example = "mqtt.example.com")]
-    pub server: String,
-    /// The topics read.
-    #[schema(example = json!(["msh/EU_868/#"]))]
-    pub topics: Vec<String>,
-}
-
-/// `[cleanup]`, every value a string, as in the Python version.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct Cleanup {
-    /// Whether old data is deleted every day.
-    #[schema(example = "false")]
-    pub enabled: &'static str,
-    /// How many days of data are kept.
-    #[schema(example = "14")]
-    pub days_to_keep: String,
-    /// The hour of the day it is done at, local time.
-    #[schema(example = "2")]
-    pub hour: String,
-    /// The minute of that hour.
-    #[schema(example = "0")]
-    pub minute: String,
-    /// Whether the database is vacuumed afterwards, to give the space back.
-    #[schema(example = "false")]
-    pub vacuum: &'static str,
-}
-
 fn switch(on: bool) -> &'static str {
     if on { "true" } else { "false" }
 }
@@ -301,29 +270,17 @@ pub fn build(config: &Config) -> SiteConfig {
             net_week_start: site.net_week_start.as_str(),
             version: env!("CARGO_PKG_VERSION"),
         },
-        mqtt: Mqtt {
-            server: config.mqtt.server.clone(),
-            topics: config.mqtt.topics.clone(),
-        },
-        cleanup: Cleanup {
-            enabled: switch(config.cleanup.enabled),
-            days_to_keep: config.cleanup.days_to_keep.to_string(),
-            hour: config.cleanup.hour.to_string(),
-            minute: config.cleanup.minute.to_string(),
-            vacuum: switch(config.cleanup.vacuum),
-        },
     }
 }
 
 /// Site configuration
 ///
 /// What the web pages need to know about this installation: its title and
-/// texts, which links to show, the map's bounds and tiles, the broker it reads
-/// (not its credentials) and when it cleans up.
+/// texts, which links to show, the map's bounds and tiles. Nothing about the
+/// server: the broker it reads and when it cleans up are not told.
 ///
 /// The types are the Python version's, which the pages were written against:
-/// switches are the strings `"true"` and `"false"`, and so are the cleanup's
-/// figures; the map's bounds are numbers, the refresh intervals integers and
+/// switches are the strings `"true"` and `"false"`; the map's bounds are numbers, the refresh intervals integers and
 /// `map_tile_custom` a boolean. The configuration is read at start: a change
 /// shows once the server is restarted and the page reloaded.
 #[utoipa::path(
@@ -361,6 +318,5 @@ mod tests {
         assert_eq!(built.site.map_tile_name, "OpenStreetMap");
         assert!(!built.site.map_tile_custom);
         assert_eq!(built.site.nodes, "true");
-        assert_eq!(built.cleanup.enabled, "false");
     }
 }
