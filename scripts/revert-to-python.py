@@ -26,7 +26,8 @@ What it does, in one transaction, so that it either all happens or none of it:
   job_run table (what its scheduled jobs did), the text_message table and its
   search index (the text messages kept for the chat to filter and search) and
   its own record of migrations, _sqlx_migrations;
-- puts back the indexes on a node alone that Meshview's replace.
+- puts back the indexes on a node alone that Meshview's replace, and the two
+  it drops for repeating a key (on the sightings' packet and the node's id).
 
 The data, every row of every table, is kept; only the relays, the keys and the
 position precisions Meshview recorded go with their columns, and the copy of
@@ -85,6 +86,8 @@ RESTORE = [
     "CREATE INDEX idx_packet_to_node_id ON packet (to_node_id)",
     "CREATE INDEX idx_packet_from_node_id ON packet (from_node_id)",
     "CREATE INDEX idx_packet_seen_node_id ON packet_seen (node_id)",
+    "CREATE INDEX idx_packet_seen_packet_id ON packet_seen (packet_id)",
+    "CREATE INDEX idx_node_node_id ON node (node_id)",
     "ALTER TABLE packet_seen DROP COLUMN relay_node",
     "ALTER TABLE node DROP COLUMN public_key",
     "ALTER TABLE node DROP COLUMN position_precision",

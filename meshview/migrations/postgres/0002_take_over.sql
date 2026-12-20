@@ -27,6 +27,11 @@ DROP INDEX IF EXISTS idx_packet_seen_node_id;
 DROP INDEX IF EXISTS idx_packet_to_node_id;
 DROP INDEX IF EXISTS idx_packet_from_node_id;
 
+-- Two Python indexes that repeat the start of packet_seen's primary key and
+-- node's UNIQUE (node_id); see the SQLite migration of the same number.
+DROP INDEX IF EXISTS idx_packet_seen_packet_id;
+DROP INDEX IF EXISTS idx_node_node_id;
+
 -- The packets of a channel, newest first; see the SQLite migration of the
 -- same number. The one the Python version added after 4.0 is this same index,
 -- and is kept.

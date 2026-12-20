@@ -38,6 +38,13 @@ DROP INDEX IF EXISTS idx_packet_seen_node_id;
 DROP INDEX IF EXISTS idx_packet_to_node_id;
 DROP INDEX IF EXISTS idx_packet_from_node_id;
 
+-- Two Python indexes that repeat what another already holds: the sightings of
+-- a packet are the start of packet_seen's primary key, and a node by its id is
+-- what node's UNIQUE (node_id) is. Each only cost space and writes: every
+-- sighting stored or deleted, the busiest of them, updated one index more.
+DROP INDEX IF EXISTS idx_packet_seen_packet_id;
+DROP INDEX IF EXISTS idx_node_node_id;
+
 -- The packets of a channel, newest first, as the API lists them. Without it a
 -- channel was looked for in every packet, and one with none, such as a name
 -- mistyped, read the whole table to answer nothing. The Python version added
