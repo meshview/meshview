@@ -99,6 +99,35 @@ async fn taking_over_twice_changes_nothing() {
 }
 
 #[tokio::test]
+async fn a_later_python_revision_is_taken_over() {
+    // What e72cc8485956 adds to 4.0: the same index on the channel and the
+    // time as ours.
+    let mut later = PYTHON_HEAD.replace(
+        &format!("INSERT INTO public.alembic_version VALUES ('{PYTHON_HEAD_REVISION}')"),
+        "INSERT INTO public.alembic_version VALUES ('e72cc8485956')",
+    );
+    assert_ne!(
+        later, PYTHON_HEAD,
+        "the fixture no longer has the revision row"
+    );
+    later.push_str(
+        "\nCREATE INDEX idx_packet_channel_time_us \
+         ON public.packet (channel, import_time_us DESC);\n",
+    );
+    let Some(python) = database(Some(&later)).await else {
+        return;
+    };
+    let new = database(None).await.unwrap();
+
+    open_and_close(&python).await;
+    open_and_close(&new).await;
+
+    assert_eq!(shape(&python).await, shape(&new).await);
+    python.drop().await;
+    new.drop().await;
+}
+
+#[tokio::test]
 async fn an_older_python_revision_is_refused_untouched() {
     let older = PYTHON_HEAD.replace(
         &format!("INSERT INTO public.alembic_version VALUES ('{PYTHON_HEAD_REVISION}')"),

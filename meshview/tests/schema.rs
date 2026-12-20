@@ -91,6 +91,36 @@ async fn taking_over_twice_changes_nothing() {
 }
 
 #[tokio::test]
+async fn a_later_python_revision_is_taken_over_with_our_channel_index() {
+    let dir = TempDir::new().unwrap();
+    // What e72cc8485956 adds to 4.0: an index on the channel and the time,
+    // descending.
+    let mut later = PYTHON_HEAD.replace(
+        &format!("INSERT INTO alembic_version VALUES('{PYTHON_HEAD_REVISION}')"),
+        "INSERT INTO alembic_version VALUES('e72cc8485956')",
+    );
+    assert_ne!(
+        later, PYTHON_HEAD,
+        "the fixture no longer has the revision row"
+    );
+    later.push_str(
+        "\nCREATE INDEX idx_packet_channel_time_us ON packet (channel, import_time_us DESC);\n",
+    );
+    let python = database_from(&dir, "later.db", &later).await;
+    let new = dir.path().join("new.db");
+
+    sqlite::open_for_writing(&python)
+        .await
+        .unwrap()
+        .close()
+        .await;
+    sqlite::open_for_writing(&new).await.unwrap().close().await;
+
+    // Its index made again as ours, ascending.
+    assert_eq!(shape(&python).await, shape(&new).await);
+}
+
+#[tokio::test]
 async fn an_older_python_revision_is_refused_untouched() {
     let dir = TempDir::new().unwrap();
     let older = PYTHON_HEAD.replace(

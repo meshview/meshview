@@ -6,7 +6,8 @@ and its configuration, rewritten in TOML with the same sections and keys.
 ## The database
 
 Meshview takes over a database only at the Python version's last schema,
-**Alembic revision `44612e74a798`**, which is what meshview 4.0 leaves. It does
+**Alembic revision `44612e74a798`**, which is what meshview 4.0 leaves, or at
+`e72cc8485956`, a later one that only adds an index Meshview adds too. It does
 not carry the Python version's migrations, so a database at an earlier revision
 has to be brought up to date by the Python Meshview 4.0 first: start it once
 against the database and let it migrate. Until then Meshview refuses the

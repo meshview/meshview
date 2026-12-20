@@ -858,10 +858,15 @@ pub struct PacketSeen {
     pub import_time_us: Option<i64>,
 }
 
-/// The last Alembic revision of the Python Meshview, and the only one this
-/// program agrees to take a database over from. A database at an earlier one
-/// has to be brought up to date by the Python version first.
+/// The Alembic revision Meshview 4.0 leaves, which this program agrees to take
+/// a database over from. A database at an earlier one has to be brought up to
+/// date by the Python version first.
 pub const PYTHON_HEAD_REVISION: &str = "44612e74a798";
+
+/// Alembic revisions after [`PYTHON_HEAD_REVISION`] that are taken over as
+/// well, as all they add is what the take over adds too: `e72cc8485956` is
+/// `idx_packet_channel_time_us`.
+pub const PYTHON_LATER_REVISIONS: &[&str] = &["e72cc8485956"];
 
 /// What a database holds, as far as its schema goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -898,7 +903,12 @@ impl Schema {
         let latest_known = known.last().copied().unwrap_or(0);
         match self {
             Self::Empty => Compatibility::Behind,
-            Self::Python { revision } if revision == PYTHON_HEAD_REVISION => Compatibility::Behind,
+            Self::Python { revision }
+                if revision == PYTHON_HEAD_REVISION
+                    || PYTHON_LATER_REVISIONS.contains(&revision.as_str()) =>
+            {
+                Compatibility::Behind
+            }
             Self::Python { revision } => Compatibility::Incompatible(format!(
                 "this database is at the Python Meshview's Alembic revision {revision}, and \
                  Meshview only takes over databases at {PYTHON_HEAD_REVISION}. Run the \
@@ -946,15 +956,19 @@ mod tests {
     const KNOWN: &[i64] = &[1, 2];
 
     #[test]
-    fn only_the_last_python_revision_is_taken_over() {
+    fn only_the_last_python_revisions_are_taken_over() {
         let head = Schema::Python {
             revision: PYTHON_HEAD_REVISION.into(),
+        };
+        let later = Schema::Python {
+            revision: "e72cc8485956".into(),
         };
         let older = Schema::Python {
             revision: "4d2a7c9e1b30".into(),
         };
 
         assert_eq!(head.compatibility(KNOWN), Compatibility::Behind);
+        assert_eq!(later.compatibility(KNOWN), Compatibility::Behind);
         assert!(matches!(
             older.compatibility(KNOWN),
             Compatibility::Incompatible(_)
