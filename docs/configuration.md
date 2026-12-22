@@ -154,6 +154,9 @@ once it is restarted.
 | `net` | boolean | `true` | Show the Weekly Net link. |
 | `api` | boolean | `true` | Show the API documentation link. |
 | `planet_url` | string | `""` | The address of a Meshview Planet, `http://` or `https://`, for the menu and the about dialog to link to. Empty, there is no link. New in Meshview. |
+| `contact_name` | string | `""` | Who runs this site, a person or a group, for those who use its data. Shown, with the next two, at the head of the API reference, `/api/docs`, and in its document's `info.contact`; the reference also asks whoever uses the API to credit the site as its source. Each is optional; none shown while all three are empty. New in Meshview. |
+| `contact_email` | string | `""` | An email address to reach them at. One without an `@` is not shown. |
+| `contact_url` | string | `""` | A web address to reach them at, `http://` or `https://`: a page, a chat group, a profile. Any other is not shown. |
 | `map_top_left_lat` | number | `75.0` | Map bounds: latitude of the top left corner. |
 | `map_top_left_lon` | number | `-180.0` | Map bounds: longitude of the top left corner. |
 | `map_bottom_right_lat` | number | `-60.0` | Map bounds: latitude of the bottom right corner. |

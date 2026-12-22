@@ -15,6 +15,12 @@ of the reference for (`es`), else English.
 `/api/openapi.json?lang=en` (or `es`) asks for one; a language there
 is no translation for gets English.
 
+The reference opens asking whoever uses the data to credit the site as its
+source, by its `title` and `domain`, and, when `contact_name`,
+`contact_email` or `contact_url` are set, tells who runs it: in `info.contact`
+of the document too, for a program to read. See the
+[configuration](configuration.md#site).
+
 This page is only about what is different for someone coming from the Python
 meshview 4.0: where the API moved to, and what it answers differently.
 

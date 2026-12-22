@@ -1,4 +1,5 @@
 {
+  "> Whoever uses these data, in an application, a map, a study or anywhere else, should credit {site} as their source.": "> Quien use estos datos, en una aplicación, un mapa, un estudio o en cualquier otro sitio, debe citar a {site} como su fuente.",
   "`before` is not a number": "`before` no es un número",
   "`search` is looked for, ignoring case in any alphabet, in the text of the messages and in the long and short names of their senders. Only messages sent to everyone are there: not those sent to one node, which say nothing but who wrote to whom, nor those that only carry a link test (`seq 123`).": "`search` se busca, sin distinguir mayúsculas en ningún alfabeto, en el texto de los mensajes y en los nombres largo y corto de quien los envía. Solo están los mensajes enviados a todos: no los enviados a un solo nodo, que no dicen más que quién escribió a quién, ni los que solo prueban un enlace (`seq 123`).",
   "A `packet_id` that is not there answers no packets, with 200.": "Un `packet_id` que no existe no devuelve ningún paquete, con 200.",
