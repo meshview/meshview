@@ -16,11 +16,12 @@
     ]
   },
   "leaflet.heat": {
-    "version": "0.2.0",
-    "source": "https://registry.npmjs.org/leaflet.heat/-/leaflet.heat-0.2.0.tgz",
-    "archive_sha256": "6d980bce16b6bbe8e3b124d200dfd12964ff8f6bfff44eb3a47344f97dfc5c7f",
+    "version": "1.0.1",
+    "source": "https://registry.npmjs.org/leaflet.heat/-/leaflet.heat-1.0.1.tgz",
+    "archive_sha256": "3880bcbe438d19262e8fbca15e650e40be1b0058d01852c94380bfe08baa698b",
     "files": [
-      "dist/leaflet-heat.js",
+      "dist/leaflet-heat-global.js",
+      "dist/leaflet-heat-global.js.map",
       "LICENSE"
     ]
   },
