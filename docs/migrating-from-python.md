@@ -13,6 +13,11 @@ has to be brought up to date by the Python Meshview 4.0 first: start it once
 against the database and let it migrate. Until then Meshview refuses the
 database, names the revision it found, and changes nothing.
 
+Those two are the revisions Meshview will ever take over: later ones of the
+Python version are not followed. And the way in is **Meshview 1.0.0**: take the
+database over with it, and only then move on to a later version, which may no
+longer know how to.
+
 To see which revision a database is at:
 
 ```sh
@@ -108,8 +113,9 @@ has to be room on the disk for as much as they take.
 It needs Python 3 and nothing else, with an SQLite that has FTS5, as Python's
 usually has: without it, nothing is changed.
 
-It only works **as long as Meshview has not changed the schema** beyond
-taking the database over. It refuses, and changes nothing, when:
+It only works on **the schema of Meshview 1.0.0**, which is the one taking the
+database over leaves: the first later version to change it ends the way back. It
+refuses, and changes nothing, when:
 
 - Meshview has applied a migration it does not know how to undo, which means
   the schema has moved on from the Python version's: the way back is then a
@@ -118,8 +124,8 @@ taking the database over. It refuses, and changes nothing, when:
   file has data in it): stop every process using it first;
 - the database is already the Python version's, or not meshview's at all.
 
-Every Meshview release says in its notes whether it adds a migration, and
-from which version on the script refuses.
+Every Meshview release says in its notes whether it adds a migration, and so
+whether the script still works after it.
 
 ### PostgreSQL
 

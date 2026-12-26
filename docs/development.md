@@ -77,16 +77,28 @@ The fixtures were made with the Python Meshview; each test says how.
 Migrations live in `meshview/migrations/sqlite/` and
 `meshview/migrations/postgres/`, numbered, and are applied by the writer on
 start. Each step is in both, under the same number, written for each, and a
-test fails when the two lists disagree. A migration that has been released is never edited: a
-change is a new migration. They should only add to the schema, so that web
-servers of the previous version keep working while an update rolls out (see
+test fails when the two lists disagree.
+
+What they promise is **from one release to the next**:
+
+- A migration that has been released is never edited, nor removed: any release
+  brings the database of any earlier one up to date, from 1.0.0 on.
+- Between releases there is no such promise. `master` may add migrations, edit
+  them or join them, and a database that followed it then needs putting right
+  by hand, or going back to a backup. The program goes by the migrations'
+  numbers, so it does not notice one edited after it was applied. Run releases
+  on a database that matters.
+- A release has one migration at most: those added since the last one are
+  joined into it before tagging.
+
+They should only add to the schema, so that web servers of the previous version
+keep working while an update rolls out (see
 [Deployment](deployment.md#kubernetes)).
 
-A new migration also ends the way back to the Python version, unless
-`scripts/revert-to-python.py` is taught to undo it: the script keeps the list of
-migrations it can undo in `REVERTIBLE`, and a test fails as soon as the
-migrations and that list disagree. Either extend the script, and its test in
-`tests/revert.rs`, or retire it and say from which version on in
+The way back to the Python version, `scripts/revert-to-python.py`, is for the
+schema of 1.0.0 alone: it keeps the migrations it can undo in `REVERTIBLE`, and a
+test fails as soon as the migrations and that list disagree. The first migration
+after 1.0.0 retires it, which has to be said in
 [Coming from the Python Meshview](migrating-from-python.md#going-back) and in the
 release notes.
 
@@ -198,13 +210,15 @@ so it passes `--build-arg BINARY_SOURCE=prebuilt` and puts them under `dist/` as
 ## Releases
 
 A release is a tag named exactly the version in `Cargo.toml`, with no `v`
-(`1.0.0`), and annotated: its message becomes the release notes.
+(`1.0.0`):
 
 ```sh
-git tag -a 1.0.0 -m "What changed"
+git tag 1.0.0
 git push origin 1.0.0
 ```
 
 CI refuses a tag that does not match `Cargo.toml`, and then publishes the image
 tagged with the version and as `latest`, and a release page with the binaries as
-tarballs and their checksums.
+tarballs and their checksums. The page starts with the message of the commit
+tagged; the release notes, what changed since the last one drawn from its
+commits, are then written there.

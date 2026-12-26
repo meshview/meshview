@@ -45,8 +45,8 @@ takes a Python Meshview database over or creates one, in SQLite or in
 PostgreSQL, ingests from MQTT (plain or over TLS), runs the daily cleanup and
 snapshot, makes consistent backups, and serves the API and the web pages.
 
-Ingestion stores what the Python version stores, byte for byte: run side by side
-on the same broker, both write identical databases. The API answers what the
+Ingestion stores the packets the Python version stores, byte for byte: both were
+run side by side on the same broker and compared. The API answers what the
 Python version answers, apart from the bugs it fixes: every packet, traceroute
 and node contact of a real database has been compared.
 

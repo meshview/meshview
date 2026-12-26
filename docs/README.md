@@ -17,14 +17,14 @@ checked against the Python version's behaviour before it was called done.
 | Part | State |
 |---|---|
 | Configuration, database takeover and migrations | Done |
-| Giving a database back to the Python version | Done, while the schema is unchanged |
-| MQTT ingestion (packets, sightings, nodes, traceroutes) | Done, identical databases side by side with Python |
+| Giving a database back to the Python version | Done, from the schema of 1.0.0 |
+| MQTT ingestion (packets, sightings, nodes, traceroutes) | Done, compared side by side with Python |
 | MQTT over TLS | Done (new in Meshview) |
 | Probes, API reference, redirects from the unversioned API | Done |
 | Clean shutdown | Done |
-| Daily cleanup and snapshot | Done, identical databases side by side with Python |
+| Daily cleanup and snapshot | Done, compared side by side with Python |
 | Consistent backups (`meshview backup`) | Done (new in Meshview); the Python version's scheduled backups are deprecated |
 | API | Done, answering what the Python version answers |
-| Web pages | Done, the Python version's converted to Tera 2 |
+| Web pages | Done, redesigned |
 | Coverage prediction | Done, with NTIA's model, in the [`longley-rice`](https://github.com/meshview/longley-rice) crate |
-| PostgreSQL | Done: the Python version's schema, and the same answers as SQLite |
+| PostgreSQL | Done, with the same answers as SQLite |
