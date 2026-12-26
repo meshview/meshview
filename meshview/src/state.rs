@@ -62,21 +62,6 @@ impl Readiness {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_check_not_counted_is_ignored() {
-        let readiness = Readiness::new(["database"]);
-        readiness.set("mqtt", true);
-        assert!(!readiness.is_ready());
-        readiness.set("database", true);
-        assert!(readiness.is_ready());
-        assert_eq!(readiness.report().len(), 1);
-    }
-}
-
 /// Handed to every handler.
 #[derive(Clone)]
 pub struct AppState {
@@ -189,3 +174,18 @@ pub const CHECK_DATABASE: &str = "database";
 
 /// The readiness check for being connected to the MQTT broker.
 pub const CHECK_MQTT: &str = "mqtt";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_check_not_counted_is_ignored() {
+        let readiness = Readiness::new(["database"]);
+        readiness.set("mqtt", true);
+        assert!(!readiness.is_ready());
+        readiness.set("database", true);
+        assert!(readiness.is_ready());
+        assert_eq!(readiness.report().len(), 1);
+    }
+}

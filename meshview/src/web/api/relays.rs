@@ -229,7 +229,7 @@ const MAX_HINT_KM: f64 = 150.0;
 /// A node's position, in degrees, when it has one.
 fn position(node: &Node) -> Option<(f64, f64)> {
     let (lat, lon) = (node.last_lat?, node.last_long?);
-    (lat != 0 && lon != 0).then(|| (lat as f64 / 1e7, lon as f64 / 1e7))
+    (lat != 0 && lon != 0).then_some((lat as f64 / 1e7, lon as f64 / 1e7))
 }
 
 /// The distance between two points, in kilometres, along the Earth's surface.
