@@ -146,7 +146,8 @@ jobs:
 
   image:
     name: Container image
-    needs: binary
+    # The tests too: nothing is published that has not passed them.
+    needs: [check, binary]
     runs-on: ubuntu-latest
     permissions:
       contents: read
