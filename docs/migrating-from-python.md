@@ -204,8 +204,8 @@ By hand, the differences are these:
 The Python version's backup settings (`[cleanup] backup_enabled`, `backup_dir`,
 `backup_hour`, `backup_minute`), `[logging] db_cleanup_logfile` and
 `[server] tls_cert` are deprecated: they are accepted with a warning and
-ignored, and will be removed in the next version. Leave them out. Backups are
-made with `meshview backup` from a scheduler (see
+ignored, and will be removed, not before 1 April 2027. Leave them out. Backups
+are made with `meshview backup` from a scheduler (see
 [Deployment](deployment.md#backups)), the cleanup logs where everything else
 does, and HTTPS is served by a reverse proxy in front (see
 [Deployment](deployment.md#https)).

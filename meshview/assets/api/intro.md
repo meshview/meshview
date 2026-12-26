@@ -15,7 +15,7 @@ Real-time data from a Meshtastic mesh network: its nodes, the packets they send 
 
 ## Versions
 
-This is version 1, under `/api/v1`. The addresses without a version, such as `/api/nodes`, are the Python Meshview's: they answer 308 with the same address under `/api/v1`, and `Deprecation` and `Link` headers, and will go away. `/health`, `/version`, `/livez` and `/readyz` are outside any version.
+This is version 1, under `/api/v1`. The addresses without a version, such as `/api/nodes`, are the Python Meshview's: they answer 308 with the same address under `/api/v1`, and `Deprecation`, `Sunset` and `Link` headers, and will go away, not before 1 April 2027. `/health`, `/version`, `/livez` and `/readyz` are outside any version.
 
 ## Examples
 

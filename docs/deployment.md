@@ -77,8 +77,8 @@ than giving it back to the disk, as autovacuum does anyway.
 Meshview serves plain HTTP: HTTPS is for a reverse proxy in front of it to
 serve, as nginx, Caddy, Traefik or a Kubernetes ingress do, getting and renewing
 the certificates themselves. The Python version's `[server] tls_cert` is
-deprecated: it is accepted with a warning and ignored, and will be removed in
-the next version.
+deprecated: it is accepted with a warning and ignored, and will be removed,
+not before 1 April 2027.
 
 With a proxy on the same machine, bind Meshview to the loopback interface
 only (`[server] bind = "127.0.0.1"`), so that it is reached through the proxy
@@ -215,7 +215,7 @@ documentation for what it needs from the applications writing the database.
 
 The Python version's own backups (`[cleanup] backup_enabled` and the keys that go
 with it) are deprecated: they are accepted with a warning, do nothing, and will
-be removed in the next version.
+be removed, not before 1 April 2027.
 
 ## The binary
 

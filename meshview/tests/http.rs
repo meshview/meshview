@@ -68,6 +68,7 @@ async fn the_unversioned_api_redirects_to_v1() {
         "</api/v1/stats/top>; rel=\"successor-version\""
     );
     assert!(headers["deprecation"].to_str().unwrap().starts_with('@'));
+    assert_eq!(headers["sunset"], "Thu, 01 Apr 2027 00:00:00 GMT");
 }
 
 #[tokio::test]

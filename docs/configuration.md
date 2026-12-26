@@ -129,7 +129,7 @@ Where the web server, and the probes, listen. Every role listens.
 |---|---|---|---|
 | `bind` | string | `"*"` | Address to listen on. `*` means every interface. |
 | `port` | whole number | `8081` | Port to listen on. |
-| `tls_cert` | string | | **Deprecated**, ignored with a warning, and removed in the next version: serve HTTPS from a [reverse proxy](deployment.md#https) in front. |
+| `tls_cert` | string | | **Deprecated**, ignored with a warning, and to be removed, not before 1 April 2027: serve HTTPS from a [reverse proxy](deployment.md#https) in front. |
 
 ### `[site]`
 
@@ -140,7 +140,7 @@ once it is restarted.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `domain` | string | `""` | The address Meshview is reached at, such as `mesh.example.org` (HTTPS is assumed unless it starts with `http://`). Link previews take their pictures from it, `/static/og.png` and, for a node, `/static/og-node.png`; without it, the same pictures from the project's website. Also exposed by `/api/v1/config`; it does not configure binding or TLS. |
-| `language` | string | | **Deprecated**, ignored with a warning, and removed in the next version: the pages and the API reference come in the language each visitor's browser asks for, `en` or `es`, else English, and a visitor can choose another in the preferences in the header, which keep it in a cookie. |
+| `language` | string | | **Deprecated**, ignored with a warning, and to be removed, not before 1 April 2027: the pages and the API reference come in the language each visitor's browser asks for, `en` or `es`, else English, and a visitor can choose another in the preferences in the header, which keep it in a cookie. |
 | `title` | string | `""` | Site title, in the browser title bar, headers and link previews. |
 | `message` | string | `""` | Tagline, shown in the footer and used as the page description, link previews included. |
 | `announcement` | string | `""` | Banner at the top of every page. Visitors can dismiss it; it shows again when the text changes. |
@@ -250,7 +250,7 @@ The daily cleanup, run by the writer (`run` or `ingest`). See
 | `hour` | whole number | `2` | Hour of the daily cleanup, [local time](#local-time) (0 to 23). |
 | `minute` | whole number | `0` | Minute of the daily cleanup (0 to 59). |
 | `vacuum` | boolean | `false` | Run `VACUUM` after cleaning up. In SQLite it gives the space freed back to the filesystem, writing the whole database again, which needs room on the disk for it; in PostgreSQL it leaves it to be used again. |
-| `backup_enabled` | boolean | | **Deprecated**, ignored with a warning, and removed in the next version: Meshview does not back up by itself. Use [`meshview backup`](deployment.md#backups). |
+| `backup_enabled` | boolean | | **Deprecated**, ignored with a warning, and to be removed, not before 1 April 2027: Meshview does not back up by itself. Use [`meshview backup`](deployment.md#backups). |
 | `backup_dir` | string | | **Deprecated**, as `backup_enabled`. |
 | `backup_hour` | whole number | | **Deprecated**, as `backup_enabled`. |
 | `backup_minute` | whole number | | **Deprecated**, as `backup_enabled`. |
@@ -297,4 +297,4 @@ much is logged is controlled with `RUST_LOG`, as in `RUST_LOG=debug` or
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `access_log` | boolean | `false` | Log every HTTP request, with its answer's status and how long it took, under `meshview::access`. |
-| `db_cleanup_logfile` | string | | **Deprecated**, ignored with a warning, and removed in the next version: the cleanup logs where everything else does. |
+| `db_cleanup_logfile` | string | | **Deprecated**, ignored with a warning, and to be removed, not before 1 April 2027: the cleanup logs where everything else does. |

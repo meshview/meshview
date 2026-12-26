@@ -709,8 +709,8 @@ pub fn router(config: &Config) -> anyhow::Result<Router<AppState>> {
 
     // Old addresses, the Python version's and those it changed, kept so that
     // links do not break: /reliability?node_id=, /radio?node_id=, /packet_list/,
-    // /graph/traceroute/ and the old API pages. Deprecated: they are to go in the
-    // version after 1.0.0, with a note in its release.
+    // /graph/traceroute/ and the old API pages. Deprecated: they are to go with
+    // the unversioned API, not before 1 April 2027, with a note in the release.
     //
     // A node's reliability and radio are at /reliability/<id> and /radio/<id>; the
     // old addresses, with the node as ?node_id=, lead there, and without one the

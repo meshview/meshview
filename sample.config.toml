@@ -20,7 +20,7 @@ bind = "*"
 # Port to run the web server on.
 port = 8081
 # HTTPS is a reverse proxy's to serve: the Python version's tls_cert is
-# deprecated, accepted with a warning until the next version.
+# deprecated, accepted with a warning until 1 April 2027 at least.
 
 # -------------------------
 # Site Appearance & Behavior
@@ -30,7 +30,7 @@ port = 8081
 # to take their pictures from. It does not configure binding or TLS.
 domain = ""
 # Each visitor reads the pages in their own language: the Python version's
-# language is deprecated, accepted with a warning until the next version.
+# language is deprecated, accepted with a warning until 1 April 2027 at least.
 
 # Site title to show in the browser title bar and headers.
 title = "My Mesh"
@@ -160,8 +160,8 @@ vacuum = false
 
 # The Python version's backup_enabled, backup_dir, backup_hour and backup_minute
 # are deprecated: Meshview does not back up by itself. They are accepted, with
-# a warning, until the next version. Run `meshview backup <file>` from your
-# own scheduler instead; see docs/deployment.md.
+# a warning, until 1 April 2027 at least. Run `meshview backup <file>` from
+# your own scheduler instead; see docs/deployment.md.
 
 # -------------------------
 # Daily Snapshot Configuration
@@ -189,4 +189,5 @@ hop_limit_warning = 7
 # HTTP access logs from the web server.
 access_log = false
 # The Python version's db_cleanup_logfile is deprecated: everything is logged to
-# standard output. It is accepted, with a warning, until the next version.
+# standard output. It is accepted, with a warning, until 1 April 2027 at
+# least.

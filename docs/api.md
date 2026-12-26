@@ -41,8 +41,8 @@ probes `/livez` and `/readyz` (see [Deployment](deployment.md#probes)).
 ## The Python addresses
 
 The Python version served the same API without a version: `/api/nodes`,
-`/api/stats/top` and so on. Those addresses keep working for now, as permanent
-redirects to their `/api/v1` counterparts:
+`/api/stats/top` and so on. Those addresses keep working until 1 April
+2027 at least, as permanent redirects to their `/api/v1` counterparts:
 
 ```text
 GET /api/stats/top?limit=5
@@ -51,17 +51,20 @@ HTTP/1.1 308 Permanent Redirect
 location: /api/v1/stats/top?limit=5
 link: </api/v1/stats/top>; rel="successor-version"
 deprecation: @1794355200
+sunset: Thu, 01 Apr 2027 00:00:00 GMT
 ```
 
 - **308**, so the method and body are kept along with the query string.
 - **`Deprecation`** ([RFC 9745](https://www.rfc-editor.org/rfc/rfc9745)) says
   since when the address is on its way out, here 2026-11-11.
+- **`Sunset`** ([RFC 8594](https://www.rfc-editor.org/rfc/rfc8594)) says from
+  when it may stop answering.
 - **`Link`** names the address that replaces it.
 
 Browsers and `fetch` follow the redirect by themselves. A client that does not
 follow redirects, `curl` without `-L` among them, sees the 308 instead of the
-answer and needs pointing at `/api/v1`. The redirects will be removed once they
-are no longer used.
+answer and needs pointing at `/api/v1`. The redirects will be removed in a
+release after that date, whose notes will say so.
 
 ## Differences from the Python version
 

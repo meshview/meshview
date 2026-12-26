@@ -57,6 +57,11 @@ const CURRENT_VERSION: &str = "v1";
 /// (RFC 9745), as seconds since the epoch: 2026-11-11T00:00:00Z.
 const LEGACY_DEPRECATED_AT: i64 = 1_794_355_200;
 
+/// When they may stop answering, for the `Sunset` header (RFC 8594): not before
+/// this. The old page addresses and the deprecated configuration keys go with
+/// them.
+const LEGACY_SUNSET: &str = "Thu, 01 Apr 2027 00:00:00 GMT";
+
 /// The language the reference is written in, and answered in when no other is
 /// asked for or there is no catalog for the one asked for.
 const REFERENCE_LANGUAGE: &str = "en";
@@ -298,9 +303,9 @@ fn v1() -> OpenApiRouter<AppState> {
 /// An unversioned API address, sent on to the current version of itself.
 ///
 /// 308 rather than 301 so that the method and body survive, and with the query
-/// string intact. `Deprecation` says since when this address is on its way out
-/// and `Link` names its successor, which is what lets a client notice without
-/// anybody having to read a changelog.
+/// string intact. `Deprecation` says since when this address is on its way out,
+/// `Sunset` from when it may be gone and `Link` names its successor, which is
+/// what lets a client notice without anybody having to read a changelog.
 async fn legacy_api(Path(rest): Path<String>, uri: Uri) -> Response {
     // Anything already under a version that got here matched nothing, and
     // redirecting it would only add another version to the front, for ever.
@@ -327,6 +332,7 @@ async fn legacy_api(Path(rest): Path<String>, uri: Uri) -> Response {
         "deprecation",
         HeaderValue::from_str(&format!("@{LEGACY_DEPRECATED_AT}")).expect("ASCII digits"),
     );
+    headers.insert("sunset", HeaderValue::from_static(LEGACY_SUNSET));
 
     (StatusCode::PERMANENT_REDIRECT, headers).into_response()
 }

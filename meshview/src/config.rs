@@ -489,15 +489,16 @@ impl Config {
     /// What in this configuration is deprecated, as warnings to log at start-up.
     ///
     /// Deprecated keys are still accepted so that a configuration converted from
-    /// the Python version starts, but they do nothing, and they go in the next
-    /// version: a key that is accepted for ever is one nobody ever removes.
+    /// the Python version starts, but they do nothing, and they go with
+    /// the unversioned API, not before 1 April 2027: a key that is accepted for
+    /// ever is one nobody ever removes.
     pub fn deprecations(&self) -> Vec<String> {
         let mut warnings = Vec::new();
 
         if self.server.tls_cert.is_some() {
             warnings.push(
-                "[server] tls_cert is deprecated and ignored, and will be removed in the next \
-                 version: serve HTTPS from a reverse proxy in front, such as nginx, Caddy or a \
+                "[server] tls_cert is deprecated and ignored, and will be removed, not before \
+                 1 April 2027: serve HTTPS from a reverse proxy in front, such as nginx, Caddy or a \
                  Kubernetes ingress."
                     .to_string(),
             );
@@ -512,8 +513,8 @@ impl Config {
         for (key, given) in backup {
             if given {
                 warnings.push(format!(
-                    "[cleanup] {key} is deprecated and ignored, and will be removed in the next \
-                     version: Meshview does not back up by itself. Run `meshview backup \
+                    "[cleanup] {key} is deprecated and ignored, and will be removed, not before \
+                     1 April 2027: Meshview does not back up by itself. Run `meshview backup \
                      <file>` from your scheduler instead."
                 ));
             }
@@ -521,8 +522,8 @@ impl Config {
 
         if self.site.language.is_some() {
             warnings.push(
-                "[site] language is deprecated and ignored, and will be removed in the next \
-                 version: each visitor reads the pages in the language their browser asks for, \
+                "[site] language is deprecated and ignored, and will be removed, not before \
+                 1 April 2027: each visitor reads the pages in the language their browser asks for, \
                  or the one they choose in the preferences."
                     .to_string(),
             );
@@ -530,8 +531,8 @@ impl Config {
 
         if self.logging.db_cleanup_logfile.is_some() {
             warnings.push(
-                "[logging] db_cleanup_logfile is deprecated and ignored, and will be removed in \
-                 the next version: the cleanup logs where everything else does. Collect the \
+                "[logging] db_cleanup_logfile is deprecated and ignored, and will be removed, \
+                 not before 1 April 2027: the cleanup logs where everything else does. Collect the \
                  process's output to keep it in a file."
                     .to_string(),
             );
@@ -888,7 +889,7 @@ mod tests {
         assert!(
             warnings
                 .iter()
-                .all(|w| w.contains("removed in the next version"))
+                .all(|w| w.contains("removed, not before 1 April 2027"))
         );
         assert!(warnings[0].contains("reverse proxy"));
         assert!(warnings[1].contains("meshview backup"));
