@@ -91,6 +91,7 @@ for changing in a future version instead.
 | `/api/v1/stats?node=` | `sent` and `seen` always 0: it read a key its query does not return | The totals it meant: packets the node sent, and packets sent to it, in the window. |
 | `/api/v1/stats` invalid `period_type` | The message lists `{'hour', 'day'}` in an order that changes from one start to the next | Always `{'hour', 'day'}`. |
 | `/api/v1/stats/count` unknown `period_type` | 500, in plain text | 400, `{"error": "period_type must be 'hour' or 'day'"}`. |
+| `/api/v1/stats/count` with only a window | `total_seen` counts the sightings of the packets imported in it | It counts the sightings imported in it, which an index alone answers: nearly the same, as few packets are heard again later. |
 | `/api/v1/stats/count` without filters | Counted on every request | Counted again at most every five minutes, when asked for, in the background: the totals can be that far behind, and no request waits for a count but the first. |
 | `/api/v1/stats/channels` | Not there | The packets of the latest hours or days by channel, to everyone and to a single node, each channel marked as named by a preset or not, for the statistics' packets by channel and by destination. |
 | `/api/v1/messages` | Not there | The text messages, as `/api/v1/packets?portnum=1` answers them, filtered by channel and searched in their text and their senders' names by the database, in full pages, for the chat's filters. From the messages kept for it, which are those stored since this version, not before. |

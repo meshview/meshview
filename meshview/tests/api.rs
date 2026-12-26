@@ -709,8 +709,8 @@ async fn traffic(api: &Api) {
     }
     for (packet, gateway) in [(1, 20), (1, 21), (2, 20), (3, 21)] {
         sqlx::query(
-            "INSERT INTO packet_seen (packet_id, node_id, rx_time, import_time_us) \
-             VALUES (?, ?, 0, ?)",
+            "INSERT INTO packet_seen (packet_id, node_id, rx_time, import_time_us, from_node_id) \
+             VALUES (?1, ?2, 0, ?3, (SELECT from_node_id FROM packet WHERE id = ?1))",
         )
         .bind(packet)
         .bind(gateway)
@@ -787,6 +787,26 @@ async fn totals_count_what_is_asked() {
     assert_eq!(
         api.get("/api/v1/stats/count?packet_id=1").await.1,
         json!({"total_packets": 4, "total_seen": 2})
+    );
+    // A channel, in any case, and one there is not.
+    assert_eq!(
+        api.get("/api/v1/stats/count?channel=LONGfast").await.1,
+        json!({"total_packets": 2, "total_seen": 3})
+    );
+    assert_eq!(
+        api.get("/api/v1/stats/count?channel=nope").await.1,
+        json!({"total_packets": 0, "total_seen": 0})
+    );
+    // A window alone counts what was imported in it: a packet of before heard
+    // again is a sighting of it.
+    api.exec(
+        "INSERT INTO packet_seen (packet_id, node_id, rx_time, import_time_us, from_node_id) \
+         SELECT 4, 21, 0, max(import_time_us), 10 FROM packet_seen",
+    )
+    .await;
+    assert_eq!(
+        api.get("/api/v1/stats/count?period_type=day").await.1,
+        json!({"total_packets": 3, "total_seen": 5})
     );
     // An empty filter filters nothing.
     assert_eq!(

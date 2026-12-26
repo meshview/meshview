@@ -137,13 +137,11 @@ pub async fn direct_receptions(
         Direction::Transmitted => {
             "SELECT s.node_id AS peer, n.long_name, n.short_name, s.packet_id, \
                     s.import_time_us AS time_us, s.rx_rssi AS rssi, s.rx_snr AS snr \
-             FROM packet p \
-             JOIN packet_seen s ON s.packet_id = p.id \
+             FROM packet_seen s \
              LEFT JOIN node n ON n.node_id = s.node_id \
-             WHERE p.from_node_id = ? AND p.import_time_us >= ? \
-               AND s.import_time_us IS NOT NULL \
+             WHERE s.from_node_id = ? AND s.import_time_us >= ? \
                AND s.hop_start > 0 AND s.hop_limit = s.hop_start AND s.rx_rssi <> 0 \
-               AND s.node_id <> p.from_node_id \
+               AND s.node_id <> s.from_node_id \
              ORDER BY s.import_time_us DESC, s.packet_id DESC LIMIT ?"
         }
     };
@@ -177,13 +175,11 @@ pub async fn direct_counts(
         }
         Direction::Transmitted => {
             "SELECT s.node_id AS peer, n.long_name, n.short_name, count(*) AS packets \
-             FROM packet p \
-             JOIN packet_seen s ON s.packet_id = p.id \
+             FROM packet_seen s \
              LEFT JOIN node n ON n.node_id = s.node_id \
-             WHERE p.from_node_id = ? AND p.import_time_us >= ? \
-               AND s.import_time_us IS NOT NULL \
+             WHERE s.from_node_id = ? AND s.import_time_us >= ? \
                AND s.hop_start > 0 AND s.hop_limit = s.hop_start AND s.rx_rssi <> 0 \
-               AND s.node_id <> p.from_node_id \
+               AND s.node_id <> s.from_node_id \
              GROUP BY s.node_id, n.long_name, n.short_name \
              ORDER BY packets DESC, peer"
         }
@@ -373,14 +369,27 @@ pub async fn latest_job_run(pool: &SqlitePool, job: &str) -> Result<Option<JobRu
 
 /// Adds a filter's conditions, each only when it is set, after a WHERE that
 /// is already there, on a query whose packet table is `packet`.
+///
+/// The channel is asked for in any case, which no index can look up: the names
+/// there are, a handful, are gone through first, jumping in the index from each
+/// to the next, and the packets are then those of the names that match.
 fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &PacketFilter) {
     query
         .push(" packet.import_time_us >= ")
         .push_bind(filter.since_us);
     if let Some(channel) = &filter.channel {
         query
-            .push(" AND lower(packet.channel) = ")
-            .push_bind(channel.to_lowercase());
+            .push(
+                " AND packet.channel IN ( \
+                   WITH RECURSIVE names (name) AS ( \
+                     SELECT min(channel) FROM packet \
+                     UNION ALL \
+                     SELECT (SELECT min(channel) FROM packet WHERE channel > names.name) \
+                       FROM names WHERE names.name IS NOT NULL) \
+                   SELECT name FROM names WHERE lower(name) = ",
+            )
+            .push_bind(channel.to_lowercase())
+            .push(")");
     }
     if let Some(portnum) = filter.portnum {
         query.push(" AND packet.portnum = ").push_bind(portnum);
@@ -419,7 +428,7 @@ pub async fn packets_per_period(
 }
 
 pub async fn count_packets(pool: &SqlitePool, filter: Option<&PacketFilter>) -> Result<i64> {
-    let mut query = QueryBuilder::new("SELECT count(packet.id) FROM packet");
+    let mut query = QueryBuilder::new("SELECT count(*) FROM packet");
     if let Some(filter) = filter {
         query.push(" WHERE");
         push_filter(&mut query, filter);
@@ -432,11 +441,16 @@ pub async fn count_packets(pool: &SqlitePool, filter: Option<&PacketFilter>) -> 
 }
 
 pub async fn count_sightings(pool: &SqlitePool, of: SightingsOf<'_>) -> Result<i64> {
-    let mut query = QueryBuilder::new("SELECT count(packet_seen.packet_id) FROM packet_seen");
+    let mut query = QueryBuilder::new("SELECT count(*) FROM packet_seen");
     match of {
         SightingsOf::All => {}
         SightingsOf::Packet(id) => {
             query.push(" WHERE packet_seen.packet_id = ").push_bind(id);
+        }
+        SightingsOf::Since(since_us) => {
+            query
+                .push(" WHERE packet_seen.import_time_us >= ")
+                .push_bind(since_us);
         }
         SightingsOf::Packets(filter) => {
             query.push(" JOIN packet ON packet.id = packet_seen.packet_id WHERE");
@@ -454,11 +468,6 @@ pub async fn count_sightings(pool: &SqlitePool, of: SightingsOf<'_>) -> Result<i
 /// table expressions. The windows are anchored to the latest packet and the
 /// latest sighting rather than to now, as in the Python version, so that a mesh
 /// that has gone quiet still has a top list.
-///
-/// The sightings are read first, those in the window, and then their packets:
-/// a CROSS JOIN is how SQLite is told to keep that order. Left to choose, it
-/// walked every packet there is by sender, for the grouping to come out in
-/// order, and looked each one's sightings up: hundreds of times the reading.
 fn push_top_traffic(query: &mut QueryBuilder<Sqlite>, window_us: i64) {
     query
         .push(
@@ -470,13 +479,12 @@ fn push_top_traffic(query: &mut QueryBuilder<Sqlite>, window_us: i64) {
         .push(
             " GROUP BY packet.from_node_id), \
              seen AS ( \
-               SELECT packet.from_node_id AS node_id, count(*) AS seen \
-                 FROM packet_seen CROSS JOIN packet ON packet.id = packet_seen.packet_id \
+               SELECT packet_seen.from_node_id AS node_id, count(*) AS seen FROM packet_seen \
                 WHERE packet_seen.import_time_us >= \
                       (SELECT max(import_time_us) FROM packet_seen) - ",
         )
         .push_bind(window_us)
-        .push(" GROUP BY packet.from_node_id) ");
+        .push(" GROUP BY packet_seen.from_node_id) ");
 }
 
 fn push_top_conditions(query: &mut QueryBuilder<Sqlite>, top: &TopQuery) {
@@ -1006,7 +1014,7 @@ pub async fn packets_by_channel(
     since_us: i64,
 ) -> Result<Vec<(Option<String>, bool, i64)>> {
     sqlx::query_as(
-        "SELECT channel, coalesce(to_node_id = ?, 0) AS broadcast, count(id) FROM packet \
+        "SELECT channel, coalesce(to_node_id = ?, 0) AS broadcast, count(*) FROM packet \
          WHERE import_time_us >= ? AND portnum IS NOT 73 \
          GROUP BY channel, broadcast ORDER BY channel, broadcast",
     )

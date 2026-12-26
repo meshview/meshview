@@ -490,6 +490,16 @@ pub struct PacketFilter {
     pub from_node: Option<i64>,
 }
 
+impl PacketFilter {
+    /// Every packet since a time.
+    pub fn since(since_us: i64) -> Self {
+        Self {
+            since_us,
+            ..Self::default()
+        }
+    }
+}
+
 /// One period and how many packets it had.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct PeriodCount {
@@ -503,6 +513,8 @@ pub struct PeriodCount {
 pub enum SightingsOf<'a> {
     All,
     Packet(i64),
+    /// Any packet's, those stored since a time: the index on it alone tells.
+    Since(i64),
     /// The packets matching a filter, by when the packet was imported.
     Packets(&'a PacketFilter),
 }

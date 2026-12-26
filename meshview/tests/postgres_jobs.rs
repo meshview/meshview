@@ -53,6 +53,13 @@ async fn fill(pool: &Pool) {
         .await
         .unwrap();
     }
+    tx.execute(
+        "UPDATE packet_seen SET from_node_id = \
+         (SELECT from_node_id FROM packet WHERE packet.id = packet_id)",
+        &[],
+    )
+    .await
+    .unwrap();
     for (packet, at) in [(1, old), (2, recent)] {
         tx.execute(
             "INSERT INTO traceroute (packet_id, gateway_node_id, import_time_us) VALUES (?, 20, ?)",

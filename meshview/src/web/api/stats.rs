@@ -243,10 +243,11 @@ pub struct Counts {
 /// sightings are those of that packet.
 ///
 /// Without any filter, the totals are of everything the database keeps. With
-/// any, they are of the packets imported in the window, and the sightings
-/// counted are those of those packets, whenever they happened. `packet_id`
-/// only changes `total_seen`, and the other filters do not apply to it:
-/// `total_packets` stays what it would be without it.
+/// only a window, they are of the packets and the sightings imported in it.
+/// With a channel or a node, the sightings counted are those of the packets
+/// that match, whenever they happened. `packet_id` only changes `total_seen`,
+/// and the other filters do not apply to it: `total_packets` stays what it
+/// would be without it.
 ///
 /// The totals of everything take reading both tables whole, so they are
 /// counted again at most every five minutes, when asked for, and can be that
@@ -322,6 +323,9 @@ pub async fn count(
             db.count_packets(Some(filter)).await.map_err(failed)?,
             db.count_sightings(match packet_id {
                 Some(packet_id) => SightingsOf::Packet(packet_id),
+                None if *filter == PacketFilter::since(filter.since_us) => {
+                    SightingsOf::Since(filter.since_us)
+                }
                 None => SightingsOf::Packets(filter),
             })
             .await

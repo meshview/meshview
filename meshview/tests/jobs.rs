@@ -42,7 +42,8 @@ async fn packet(pool: &SqlitePool, id: i64, from: i64, imported_us: i64) {
 
 async fn seen(pool: &SqlitePool, packet: i64, gateway: i64, imported_us: i64) {
     sqlx::query(
-        "INSERT INTO packet_seen (packet_id, node_id, rx_time, import_time_us) VALUES (?, ?, 0, ?)",
+        "INSERT INTO packet_seen (packet_id, node_id, rx_time, import_time_us, from_node_id) \
+         VALUES (?1, ?2, 0, ?3, (SELECT from_node_id FROM packet WHERE id = ?1))",
     )
     .bind(packet)
     .bind(gateway)

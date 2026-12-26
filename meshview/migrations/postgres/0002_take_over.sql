@@ -41,11 +41,10 @@ DROP FUNCTION pg_temp.packet_sender(BIGINT);
 -- Looking a traceroute up by its packet is what the traceroute page does.
 CREATE INDEX IF NOT EXISTS idx_traceroute_packet_id ON traceroute (packet_id);
 
--- A node's packets and sightings in a recent window, the packets to a node and
--- those of a port, each read by its window alone; see the SQLite migration of
--- the same number. The indexes on the node alone go, as these begin with it.
-CREATE INDEX IF NOT EXISTS idx_packet_seen_node_time_us ON packet_seen (node_id, import_time_us DESC);
-CREATE INDEX IF NOT EXISTS idx_packet_to_node_time_us ON packet (to_node_id, import_time_us DESC);
+-- The packets to a node and those of a port in a recent window, each read by
+-- its window alone; see the SQLite migration of the same number. The indexes on
+-- a node alone go.
+CREATE INDEX IF NOT EXISTS idx_packet_to_node_time_us ON packet (to_node_id, import_time_us DESC, portnum);
 CREATE INDEX IF NOT EXISTS idx_packet_portnum_time_us ON packet (portnum, import_time_us DESC);
 DROP INDEX IF EXISTS idx_packet_seen_node_id;
 DROP INDEX IF EXISTS idx_packet_to_node_id;
@@ -57,14 +56,20 @@ DROP INDEX IF EXISTS idx_packet_seen_packet_id;
 DROP INDEX IF EXISTS idx_node_node_id;
 
 -- The packets of a channel, newest first; see the SQLite migration of the
--- same number. The one the Python version added after 4.0 is this same index,
--- and is kept.
-CREATE INDEX IF NOT EXISTS idx_packet_channel_time_us ON packet (channel, import_time_us DESC);
+-- same number. The one the Python version added after 4.0 has the channel and
+-- the time only, and is made again.
+DROP INDEX IF EXISTS idx_packet_channel_time_us;
+CREATE INDEX idx_packet_channel_time_us ON packet (channel, import_time_us DESC, portnum, to_node_id);
 
 -- Only the direct receptions, with what is shown of them; see the SQLite
 -- migration of the same number.
 CREATE INDEX IF NOT EXISTS idx_packet_seen_direct
 	ON packet_seen (node_id, import_time_us DESC, from_node_id, packet_id, rx_rssi, rx_snr)
+	WHERE hop_start > 0 AND hop_limit = hop_start AND rx_rssi <> 0;
+
+-- The same receptions from the other side: which gateways hear a node straight.
+CREATE INDEX IF NOT EXISTS idx_packet_seen_direct_from
+	ON packet_seen (from_node_id, import_time_us DESC, node_id, packet_id, rx_rssi, rx_snr)
 	WHERE hop_start > 0 AND hop_limit = hop_start AND rx_rssi <> 0;
 
 -- Who a gateway heard each packet from, as the last byte of the relay's id;

@@ -46,15 +46,15 @@ the sightings' topics, which move to a table of their own. What changes:
   nothing used.
 - An index the Python models declared but no migration ever created is added:
   `idx_traceroute_packet_id`, for looking traceroutes up by packet.
-- The indexes on a node alone are replaced by ones on the node and the time, so
-  that a node's recent packets and sightings are read without its whole
-  history: `idx_packet_seen_node_time_us` and `idx_packet_to_node_time_us`
-  replace `idx_packet_seen_node_id` and `idx_packet_to_node_id`, and
+- The indexes on a node alone go, so that a node's recent packets and sightings
+  are read without its whole history: `idx_packet_to_node_time_us`, on the
+  recipient and the time, replaces `idx_packet_to_node_id`, and
   `idx_packet_from_node_id` goes, as `idx_packet_from_node_time_us` already
   began with the sender. `idx_packet_portnum_time_us` is added, for the packets
   of a port, as the chat and the statistics by port ask for, and
-  `idx_packet_seen_direct`, of only the sightings heard at no hops, for a node's
-  direct receptions.
+  `idx_packet_seen_direct` and `idx_packet_seen_direct_from`, of only the
+  sightings heard at no hops, by gateway and by sender, for a node's direct
+  receptions, in place of `idx_packet_seen_node_id`.
 - The topics go to a table of their own, `topic`, each written once, and
   `packet_seen` keeps its number, `topic_id`, in place of the whole `topic`. It
   is what makes the take over take its time in a large database, as every

@@ -303,9 +303,8 @@ pub async fn snapshot(pool: impl Into<Pool>) -> Result<Value> {
                    SELECT from_node_id FROM packet \
                     WHERE import_time_us >= ? AND import_time_us < ? \
                    UNION \
-                   SELECT packet.from_node_id FROM packet \
-                     JOIN packet_seen ON packet_seen.packet_id = packet.id \
-                    WHERE packet_seen.import_time_us >= ? AND packet_seen.import_time_us < ? \
+                   SELECT from_node_id FROM packet_seen \
+                    WHERE import_time_us >= ? AND import_time_us < ? \
                  ) AS active",
                 &[window[0], window[1], window[0], window[1]],
             )

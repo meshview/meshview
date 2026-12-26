@@ -153,13 +153,11 @@ pub async fn direct_receptions(
         Direction::Transmitted => {
             "SELECT s.node_id AS peer, n.long_name, n.short_name, s.packet_id, \
                     s.import_time_us AS time_us, s.rx_rssi::bigint AS rssi, s.rx_snr AS snr \
-             FROM packet p \
-             JOIN packet_seen s ON s.packet_id = p.id \
+             FROM packet_seen s \
              LEFT JOIN node n ON n.node_id = s.node_id \
-             WHERE p.from_node_id = $1 AND p.import_time_us >= $2 \
-               AND s.import_time_us IS NOT NULL \
+             WHERE s.from_node_id = $1 AND s.import_time_us >= $2 \
                AND s.hop_start > 0 AND s.hop_limit = s.hop_start AND s.rx_rssi <> 0 \
-               AND s.node_id <> p.from_node_id \
+               AND s.node_id <> s.from_node_id \
              ORDER BY s.import_time_us DESC NULLS LAST, s.packet_id DESC LIMIT $3"
         }
     };
@@ -193,13 +191,11 @@ pub async fn direct_counts(
         }
         Direction::Transmitted => {
             "SELECT s.node_id AS peer, n.long_name, n.short_name, count(*) AS packets \
-             FROM packet p \
-             JOIN packet_seen s ON s.packet_id = p.id \
+             FROM packet_seen s \
              LEFT JOIN node n ON n.node_id = s.node_id \
-             WHERE p.from_node_id = $1 AND p.import_time_us >= $2 \
-               AND s.import_time_us IS NOT NULL \
+             WHERE s.from_node_id = $1 AND s.import_time_us >= $2 \
                AND s.hop_start > 0 AND s.hop_limit = s.hop_start AND s.rx_rssi <> 0 \
-               AND s.node_id <> p.from_node_id \
+               AND s.node_id <> s.from_node_id \
              GROUP BY s.node_id, n.long_name, n.short_name \
              ORDER BY packets DESC, peer"
         }
@@ -385,14 +381,24 @@ pub async fn latest_job_run(pool: &PgPool, job: &str) -> Result<Option<JobRun>> 
 
 /// Adds a filter's conditions, each only when it is set, after a WHERE that
 /// is already there, on a query whose packet table is `packet`.
+/// The channel's names are gone through first; see the SQLite one.
 fn push_filter(query: &mut QueryBuilder<Postgres>, filter: &PacketFilter) {
     query
         .push(" packet.import_time_us >= ")
         .push_bind(filter.since_us);
     if let Some(channel) = &filter.channel {
         query
-            .push(" AND lower(packet.channel) = ")
-            .push_bind(channel.to_lowercase());
+            .push(
+                " AND packet.channel IN ( \
+                   WITH RECURSIVE names (name) AS ( \
+                     SELECT min(channel) FROM packet \
+                     UNION ALL \
+                     SELECT (SELECT min(channel) FROM packet WHERE channel > names.name) \
+                       FROM names WHERE names.name IS NOT NULL) \
+                   SELECT name FROM names WHERE lower(name) = ",
+            )
+            .push_bind(channel.to_lowercase())
+            .push(")");
     }
     if let Some(portnum) = filter.portnum {
         query.push(" AND packet.portnum = ").push_bind(portnum);
@@ -433,7 +439,7 @@ pub async fn packets_per_period(
 }
 
 pub async fn count_packets(pool: &PgPool, filter: Option<&PacketFilter>) -> Result<i64> {
-    let mut query = QueryBuilder::new("SELECT count(packet.id) FROM packet");
+    let mut query = QueryBuilder::new("SELECT count(*) FROM packet");
     if let Some(filter) = filter {
         query.push(" WHERE");
         push_filter(&mut query, filter);
@@ -446,11 +452,16 @@ pub async fn count_packets(pool: &PgPool, filter: Option<&PacketFilter>) -> Resu
 }
 
 pub async fn count_sightings(pool: &PgPool, of: SightingsOf<'_>) -> Result<i64> {
-    let mut query = QueryBuilder::new("SELECT count(packet_seen.packet_id) FROM packet_seen");
+    let mut query = QueryBuilder::new("SELECT count(*) FROM packet_seen");
     match of {
         SightingsOf::All => {}
         SightingsOf::Packet(id) => {
             query.push(" WHERE packet_seen.packet_id = ").push_bind(id);
+        }
+        SightingsOf::Since(since_us) => {
+            query
+                .push(" WHERE packet_seen.import_time_us >= ")
+                .push_bind(since_us);
         }
         SightingsOf::Packets(filter) => {
             query.push(" JOIN packet ON packet.id = packet_seen.packet_id WHERE");
@@ -476,13 +487,12 @@ fn push_top_traffic(query: &mut QueryBuilder<Postgres>, window_us: i64) {
         .push(
             " GROUP BY packet.from_node_id), \
              seen AS ( \
-               SELECT packet.from_node_id AS node_id, count(*) AS seen \
-                 FROM packet_seen JOIN packet ON packet.id = packet_seen.packet_id \
+               SELECT packet_seen.from_node_id AS node_id, count(*) AS seen FROM packet_seen \
                 WHERE packet_seen.import_time_us >= \
                       (SELECT max(import_time_us) FROM packet_seen) - ",
         )
         .push_bind(window_us)
-        .push(" GROUP BY packet.from_node_id) ");
+        .push(" GROUP BY packet_seen.from_node_id) ");
 }
 
 fn push_top_conditions(query: &mut QueryBuilder<Postgres>, top: &TopQuery) {
@@ -981,7 +991,7 @@ pub async fn packets_by_channel(
     since_us: i64,
 ) -> Result<Vec<(Option<String>, bool, i64)>> {
     sqlx::query_as(
-        "SELECT channel, coalesce(to_node_id = $1, false) AS broadcast, count(id) FROM packet \
+        "SELECT channel, coalesce(to_node_id = $1, false) AS broadcast, count(*) FROM packet \
          WHERE import_time_us >= $2 AND portnum IS DISTINCT FROM 73 \
          GROUP BY channel, broadcast ORDER BY channel COLLATE \"C\" NULLS FIRST, broadcast",
     )

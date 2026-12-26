@@ -48,19 +48,19 @@ ALTER TABLE packet_seen DROP COLUMN topic;
 -- page does.
 CREATE INDEX IF NOT EXISTS idx_traceroute_packet_id ON traceroute (packet_id);
 
--- What a node page asks for is a node's packets or sightings in a recent
--- window, and the Python indexes on a node alone made that read the node's
--- whole history to keep the window: a busy gateway's sightings, for its direct
--- receptions, took minutes on a cold cache. With the time beside the node, only
--- the window is read. The same for the packets to a node, and for the packets
--- of a port, which the chat and the statistics by port ask for: without it they
--- walk every packet back in time looking for those of their port.
+-- What a node page asks for is a node's packets in a recent window, and the
+-- Python indexes on a node alone made that read the node's whole history to
+-- keep the window. With the time beside the node, only the window is read. The
+-- same for the packets of a port, which the chat and the statistics by port ask
+-- for: without it they walk every packet back in time looking for those of
+-- their port. The port goes after the time in the packets to a node, as those
+-- to everyone are most of them: those of a port are picked in the index,
+-- without reading every packet to find out its port.
 --
--- The indexes on the node alone go, as these begin with it and serve whatever
--- those did. The one on the sender alone was already the start of
--- idx_packet_from_node_time_us.
-CREATE INDEX IF NOT EXISTS idx_packet_seen_node_time_us ON packet_seen (node_id, import_time_us);
-CREATE INDEX IF NOT EXISTS idx_packet_to_node_time_us ON packet (to_node_id, import_time_us);
+-- The indexes on the node alone go. The one on the sender was already the start
+-- of idx_packet_from_node_time_us, and of a gateway's sightings only the direct
+-- and the relayed ones are asked for, which have indexes of their own below.
+CREATE INDEX IF NOT EXISTS idx_packet_to_node_time_us ON packet (to_node_id, import_time_us, portnum);
 CREATE INDEX IF NOT EXISTS idx_packet_portnum_time_us ON packet (portnum, import_time_us);
 DROP INDEX IF EXISTS idx_packet_seen_node_id;
 DROP INDEX IF EXISTS idx_packet_to_node_id;
@@ -75,11 +75,12 @@ DROP INDEX IF EXISTS idx_node_node_id;
 
 -- The packets of a channel, newest first, as the API lists them. Without it a
 -- channel was looked for in every packet, and one with none, such as a name
--- mistyped, read the whole table to answer nothing. The Python version added
--- an index of this name after 4.0, with the time descending: it is made again
--- as the others here are, ascending, which SQLite reads either way.
+-- mistyped, read the whole table to answer nothing. The port and the recipient
+-- go with them, for those of a port to be picked in the index and the packets by
+-- channel to be counted from it alone. The Python version added an index of this
+-- name after 4.0, on the channel and the time only: it is made again.
 DROP INDEX IF EXISTS idx_packet_channel_time_us;
-CREATE INDEX idx_packet_channel_time_us ON packet (channel, import_time_us);
+CREATE INDEX idx_packet_channel_time_us ON packet (channel, import_time_us, portnum, to_node_id);
 
 -- A gateway's direct receptions, the packets it heard at no hops, are a small
 -- part of its sightings, and this index keeps only those, with what is shown of
@@ -88,6 +89,12 @@ CREATE INDEX idx_packet_channel_time_us ON packet (channel, import_time_us);
 -- are the query's own, word for word, as SQLite needs to know it can use it.
 CREATE INDEX IF NOT EXISTS idx_packet_seen_direct
 	ON packet_seen (node_id, import_time_us, from_node_id, packet_id, rx_rssi, rx_snr)
+	WHERE hop_start > 0 AND hop_limit = hop_start AND rx_rssi <> 0;
+
+-- The same receptions from the other side: which gateways hear a node straight,
+-- without looking for them among the sightings of every packet it sent.
+CREATE INDEX IF NOT EXISTS idx_packet_seen_direct_from
+	ON packet_seen (from_node_id, import_time_us, node_id, packet_id, rx_rssi, rx_snr)
 	WHERE hop_start > 0 AND hop_limit = hop_start AND rx_rssi <> 0;
 
 -- Who a gateway heard each packet from: the node that relayed it last, or the
