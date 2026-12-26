@@ -155,8 +155,8 @@ stale: translate it anew rather than only renaming the key.
 
 A new language is a new `assets/api-lang/<code>.json`, with every piece; the
 reference is then served in it to visitors who read in it. Scalar has its
-own words in a few languages, `es` among them; in one it does not
-have, they are English.
+own words in a few languages, `es` and `pt` among them; in one it does not
+have they are English, except in Galician, which takes the Spanish ones.
 
 ## The web pages
 
@@ -179,9 +179,14 @@ to GitHub and the about dialog (`footer-project.html`).
 Templates translate their strings with the `tr` filter, `{{ "Text" | tr }}`,
 from the `ui` section of the catalogs under `meshview/assets/lang/`, keyed by
 the English text; the scripts the pages run use the other sections, by key, through
-`/api/v1/lang`. A test fails while a `tr` string is missing from a catalog's
-`ui`, English included, and another renders every page in every language, so a
-template Tera cannot render fails the build.
+`/api/v1/lang`. A new language is a new `<code>.json` there with every string of
+`en.json`, and its own name in `native_name` (`src/web/api/lang.rs`); the
+preferences list it by itself. Dates and numbers are written by the browser: in
+`MeshI18n.locale`, never `MeshI18n.language`, as Chrome lacks Galician, and
+through `MeshI18n.named` when they carry words, as months, days or "ago" do. A
+test fails while a `tr` string is missing from a catalog's `ui`, English
+included, and another renders every page in every language, so a template Tera
+cannot render fails the build.
 
 The bundled libraries live in folders named after their version
 (`vendor/leaflet-1.9.4/`), which is what lets them be cached for good: a new

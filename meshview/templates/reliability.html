@@ -234,7 +234,7 @@ function nodeLink(nodeId, nodesById) {
 
 function formatPacketTime(us) {
     if (!us) return MeshI18n.t("N/A");
-    return new Date(us / 1000).toLocaleString(MeshI18n.language);
+    return new Date(us / 1000).toLocaleString(MeshI18n.locale);
 }
 
 function packetTypeTag(portnum) {

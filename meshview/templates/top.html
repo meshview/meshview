@@ -211,9 +211,9 @@ async function loadMore() {
             </td>
             <td class="c-short">${n.short_name ? `<span class="node-short" style="${meshNodeStyle(n.node_id)}">${escapeHtml(n.short_name)}</span>` : ""}</td>
             <td class="c-channel">${escapeHtml(n.channel || "")}</td>
-            <td class="c-sent" data-label="${headings[3] || ""}">${n.sent.toLocaleString(MeshI18n.language)}</td>
-            <td class="c-seen" data-label="${headings[4] || ""}">${n.seen.toLocaleString(MeshI18n.language)}</td>
-            <td class="c-avg" title="${headings[5] || ""}"><span class="${avgClass(n.avg)}">${n.avg.toLocaleString(MeshI18n.language, {minimumFractionDigits: 1, maximumFractionDigits: 1})}</span></td>
+            <td class="c-sent" data-label="${headings[3] || ""}">${n.sent.toLocaleString(MeshI18n.locale)}</td>
+            <td class="c-seen" data-label="${headings[4] || ""}">${n.seen.toLocaleString(MeshI18n.locale)}</td>
+            <td class="c-avg" title="${headings[5] || ""}"><span class="${avgClass(n.avg)}">${n.avg.toLocaleString(MeshI18n.locale, {minimumFractionDigits: 1, maximumFractionDigits: 1})}</span></td>
         `;
         tbody.appendChild(tr);
     }

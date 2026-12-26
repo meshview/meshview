@@ -485,7 +485,7 @@ function graphTip(p) {
     if (p.dataType === "edge") {
         const e = p.data;
         const kind = e.edgeType === "neighbor" ? "Neighbor link" : "Traceroute route";
-        const number = value => value.toLocaleString(MeshI18n.language, { maximumFractionDigits: 2 });
+        const number = value => value.toLocaleString(MeshI18n.locale, { maximumFractionDigits: 2 });
         return meshTip({title: `${nodeName(e.source)} → ${nodeName(e.target)}`,
             rows: [[MeshI18n.t(kind), "", `<span style="display:inline-block;width:12px;height:0;margin-right:6px;border-top:2px ${e.lineStyle.type} ${e.lineStyle.color}"></span>`],
                 ...(e.count != null ? [[MeshI18n.t("Traceroutes"), number(e.count)]] : []),

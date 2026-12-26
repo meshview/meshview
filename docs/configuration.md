@@ -140,7 +140,7 @@ once it is restarted.
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `domain` | string | `""` | The address Meshview is reached at, such as `mesh.example.org` (HTTPS is assumed unless it starts with `http://`). Link previews take their pictures from it, `/static/og.png` and, for a node, `/static/og-node.png`; without it, the same pictures from the project's website. Also exposed by `/api/v1/config`; it does not configure binding or TLS. |
-| `language` | string | | **Deprecated**, ignored with a warning, and to be removed, not before 1 April 2027: the pages and the API reference come in the language each visitor's browser asks for, `en` or `es`, else English, and a visitor can choose another in the preferences in the header, which keep it in a cookie. |
+| `language` | string | | **Deprecated**, ignored with a warning, and to be removed, not before 1 April 2027: the pages and the API reference come in the language each visitor's browser asks for, of those there is one for, else English, and a visitor can choose another in the preferences in the header, which keep it in a cookie. |
 | `title` | string | `""` | Site title, in the browser title bar, headers and link previews. |
 | `message` | string | `""` | Tagline, shown in the footer and used as the page description, link previews included. |
 | `announcement` | string | `""` | Banner at the top of every page. Visitors can dismiss it; it shows again when the text changes. |

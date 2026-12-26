@@ -16,7 +16,7 @@
     const packetTime = packet => Number(packet.import_time_us) || 0;
     const packetId = packet => packet.storage_id ?? packet.id;
     const portName = packet => window.PORT_LABEL_MAP[packet.portnum] || MeshI18n.t("Port {port}", {port: packet.portnum ?? "?"});
-    const dateText = us => us ? new Date(Number(us) / 1000).toLocaleString(MeshI18n.language) : MeshI18n.t("Unknown time");
+    const dateText = us => us ? new Date(Number(us) / 1000).toLocaleString(MeshI18n.locale) : MeshI18n.t("Unknown time");
 
 
     // Folded, the table waits: its packets keep coming, for the map's sake,
@@ -57,7 +57,7 @@
             const id = String(packetId(packet));
             const row = document.createElement('tr'); row.className = 'mesh-traffic-row'; row.dataset.packetId = id;
             const time = document.createElement('td'); time.className = 'mesh-traffic-time';
-            time.textContent = packet.import_time_us ? new Date(Number(packet.import_time_us)/1000).toLocaleTimeString(MeshI18n.language, {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : '—';
+            time.textContent = packet.import_time_us ? new Date(Number(packet.import_time_us)/1000).toLocaleTimeString(MeshI18n.locale, {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}) : '—';
             time.title = dateText(packet.import_time_us);
             time.classList.add('c-time');
             const packetCell = document.createElement('td'); packetCell.className = 'c-id';

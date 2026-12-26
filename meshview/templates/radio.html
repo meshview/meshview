@@ -348,7 +348,7 @@ function renderDirect() {
             formatter: point => {
                 const r = point.data;
                 return `${point.marker}<strong>${escapeHtml(point.seriesName)}</strong><br>`
-                    + escapeHtml(new Date(r.value[0]).toLocaleString(MeshI18n.language)) + "<br>"
+                    + escapeHtml(new Date(r.value[0]).toLocaleString(MeshI18n.locale)) + "<br>"
                     + `RSSI: ${escapeHtml(r.rssi)} dBm · SNR: ${escapeHtml(r.snr ?? MeshI18n.t("N/A"))} dB`;
             }
         },
@@ -577,7 +577,7 @@ function relayRow(relay) {
             relay.hints.forEach((hint, i) => {
                 if (i) hints.append(" · ");
                 hints.append(nodeAnchor(hint.node_id, nodeLabel(hint, hint.node_id)));
-                if (hint.distance_km != null) hints.append(` (${hint.distance_km.toLocaleString(MeshI18n.language)} km)`);
+                if (hint.distance_km != null) hints.append(` (${hint.distance_km.toLocaleString(MeshI18n.locale)} km)`);
             });
             candidates.append(hints);
         }
@@ -753,7 +753,7 @@ async function loadNeighborTimeSeries() {
             axisPointer: { type: "line" },
             formatter: params => {
                 if (!params.length) return "";
-                const heading = new Date(Number(params[0].axisValue)).toLocaleString(MeshI18n.language);
+                const heading = new Date(Number(params[0].axisValue)).toLocaleString(MeshI18n.locale);
                 return escapeHtml(heading) + "<br>" + params.map(point =>
                     `${point.marker}${escapeHtml(point.seriesName)}: ${escapeHtml(point.value?.[1] ?? MeshI18n.t("N/A"))}`
                 ).join("<br>");

@@ -92,7 +92,7 @@
                 [MeshI18n.t("Channel"), node.channel || MeshI18n.t("Unknown")],
                 ...(node.hw_model ? [['Hardware', node.hw_model]] : []),
                 ...(node.firmware ? [[MeshI18n.t("Firmware"), node.firmware, true]] : []),
-                [MeshI18n.t("Last seen"), node.last_seen_us ? new Date(Number(node.last_seen_us) / 1000).toLocaleString(MeshI18n.language) : MeshI18n.t("Unknown"), !!node.last_seen_us]
+                [MeshI18n.t("Last seen"), node.last_seen_us ? new Date(Number(node.last_seen_us) / 1000).toLocaleString(MeshI18n.locale) : MeshI18n.t("Unknown"), !!node.last_seen_us]
             ]) {
                 const dt = document.createElement('dt'); dt.textContent = label;
                 const dd = document.createElement('dd'); dd.textContent = value;
@@ -121,8 +121,8 @@
     const packetTime = packet => Number(packet.import_time_us) || 0;
     const packetId = packet => packet.storage_id ?? packet.id;
     const portName = packet => window.PORT_LABEL_MAP[packet.portnum] || MeshI18n.t("Port {port}", {port: packet.portnum ?? "?"});
-    const dateText = us => us ? new Date(Number(us) / 1000).toLocaleString(MeshI18n.language) : MeshI18n.t("Unknown time");
-    const timeText = us => us ? new Date(Number(us) / 1000).toLocaleTimeString(MeshI18n.language, {hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
+    const dateText = us => us ? new Date(Number(us) / 1000).toLocaleString(MeshI18n.locale) : MeshI18n.t("Unknown time");
+    const timeText = us => us ? new Date(Number(us) / 1000).toLocaleTimeString(MeshI18n.locale, {hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
 
 
     async function fetchJson(url, signal) {

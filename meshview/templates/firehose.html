@@ -152,13 +152,13 @@ function formatTimes(importTimeUs) {
         return { local: "—", utc: "—", epoch: "—" };
     }
     const date = new Date(ms);
-    const local = date.toLocaleTimeString(MeshI18n.language, {
+    const local = date.toLocaleTimeString(MeshI18n.locale, {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
         timeZoneName: "short"
     });
-    const utc = date.toLocaleTimeString(MeshI18n.language, {
+    const utc = date.toLocaleTimeString(MeshI18n.locale, {
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
@@ -182,7 +182,7 @@ const SIGHTINGS_PER_REQUEST = 100;
 const sightingsDue = new Map();
 
 const formatNumber = value =>
-    Number(value).toLocaleString(MeshI18n.language, {maximumFractionDigits: 2});
+    Number(value).toLocaleString(MeshI18n.locale, {maximumFractionDigits: 2});
 
 // A range as "-124 to -64", or the one value when both ends are the same.
 function formatRange(min, max) {
@@ -269,7 +269,7 @@ function updateLiveStatus() {
     el.dataset.state = state;
     el.textContent = text;
     el.title = lastImportTimeUs
-        ? MeshI18n.t("Last packet: {time}", {time: new Date(lastImportTimeUs / 1000).toLocaleString(MeshI18n.language)})
+        ? MeshI18n.t("Last packet: {time}", {time: new Date(lastImportTimeUs / 1000).toLocaleString(MeshI18n.locale)})
         : "";
 }
 let firehoseLoaded = false;

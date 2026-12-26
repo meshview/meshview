@@ -207,7 +207,7 @@ document.addEventListener("DOMContentLoaded", async () => {
        Render card
     ----------------------------------------------*/
     const time = p.import_time_us
-        ? new Date(p.import_time_us / 1000).toLocaleString(MeshI18n.language)
+        ? new Date(p.import_time_us / 1000).toLocaleString(MeshI18n.locale)
         : "—";
 
     const telemetryExtras = [];
@@ -277,8 +277,8 @@ document.addEventListener("DOMContentLoaded", async () => {
         return meshNodePopup({id, node, role, facts, figures});
     }
     const decimal = value => value == null || value === "" ? null
-        : Number(value).toLocaleString(MeshI18n.language, {maximumFractionDigits: 2});
-    const oneDecimal = value => value.toLocaleString(MeshI18n.language, {minimumFractionDigits: 1, maximumFractionDigits: 1});
+        : Number(value).toLocaleString(MeshI18n.locale, {maximumFractionDigits: 2});
+    const oneDecimal = value => value.toLocaleString(MeshI18n.locale, {minimumFractionDigits: 1, maximumFractionDigits: 1});
 
     const map = L.map("map");
     mapDiv.style.display = "block";
@@ -382,7 +382,7 @@ seenSorted.forEach(s => {
 function hopCountLabel(count){
     if (count === 0) return MeshI18n.t("Direct (0 hops)");
     const keys = {one: "{count} hop", few: "{count} hops (few)", many: "{count} hops (many)"};
-    const category = new Intl.PluralRules(MeshI18n.language).select(count);
+    const category = new Intl.PluralRules(MeshI18n.locale).select(count);
     return MeshI18n.t(keys[category] || "{count} hops", {count});
 }
 
@@ -436,7 +436,7 @@ seenTableBody.innerHTML = Object.keys(hopGroups)
 
             const hopDisplay = formatHopDisplay(hopKey, s.hop_start);
             const timeStr = s.import_time_us
-                ? new Date(s.import_time_us/1000).toLocaleTimeString(MeshI18n.language)
+                ? new Date(s.import_time_us/1000).toLocaleTimeString(MeshI18n.locale)
                 : "—";
 
             /* ---------------- MAP MARKERS (UNCHANGED) ---------------- */

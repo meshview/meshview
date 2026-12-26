@@ -353,7 +353,7 @@ async function loadTextNodes() {
                     return meshTip({
                         title: row.long_name || row.short_name || row.node_id,
                         aside: row.channel,
-                        rows: [[statsText("text_packets"), row.packet_count.toLocaleString(MeshI18n.language), params[0].marker]],
+                        rows: [[statsText("text_packets"), row.packet_count.toLocaleString(MeshI18n.locale), params[0].marker]],
                         note: statsText("view_text_packets")
                     });
                 }
@@ -494,14 +494,14 @@ function renderAltitudeMap() {
     located.forEach(node => {
         const marker = L.marker([node.last_lat / 1e7,node.last_long / 1e7], {icon}).addTo(altitudeMarkers);
         const label = document.createElement("span");
-        label.textContent = `${node.short_name || node.long_name || node.id} · ${statsText("meters", {value: node.last_altitude.toLocaleString(MeshI18n.language)})}`;
+        label.textContent = `${node.short_name || node.long_name || node.id} · ${statsText("meters", {value: node.last_altitude.toLocaleString(MeshI18n.locale)})}`;
         marker.bindTooltip(label, {permanent:true, direction:"top", offset:[0,-16], className:"altitude-router-label"});
         const details = document.createElement("div");
         const link = document.createElement("a");
         link.href = `/node/${encodeURIComponent(node.node_id)}`;
         link.textContent = node.long_name || node.short_name || node.id;
         const altitude = document.createElement("p");
-        altitude.textContent = statsText("altitude_popup", {altitude: node.last_altitude.toLocaleString(MeshI18n.language), role: node.role});
+        altitude.textContent = statsText("altitude_popup", {altitude: node.last_altitude.toLocaleString(MeshI18n.locale), role: node.role});
         details.append(link,altitude);
         marker.bindPopup(details);
     });
@@ -509,7 +509,7 @@ function renderAltitudeMap() {
     document.getElementById("altitude-map-status").textContent =
         statsText("altitude_map_filtered_count", {
             located: located.length, total: filteredRows.length,
-            minimum: minimumAltitude.toLocaleString(MeshI18n.language)
+            minimum: minimumAltitude.toLocaleString(MeshI18n.locale)
         }) +
         (missing ? statsText("altitude_map_missing", {missing}) : '');
     requestAnimationFrame(() => {
@@ -622,7 +622,7 @@ function updateTotalCount(domId,data){
     const el=document.getElementById(domId);
     if(!el||!data.length) return;
     const total=data.reduce((acc,d)=>acc+(d.count??d.packet_count??0),0);
-    el.textContent=MeshI18n.t("Total: {count}", {count: total.toLocaleString(MeshI18n.language)});
+    el.textContent=MeshI18n.t("Total: {count}", {count: total.toLocaleString(MeshI18n.locale)});
 }
 
 function prepareTopN(data,n=20){
@@ -714,7 +714,7 @@ function renderPieChart(elId,data,name){
             },
             label:{
                 show:true,
-                formatter:p => `${p.name}\n${p.percent.toLocaleString(MeshI18n.language)}%`,
+                formatter:p => `${p.name}\n${p.percent.toLocaleString(MeshI18n.locale)}%`,
                 color:"#64748b",
                 fontSize:10,
                 lineHeight:13
@@ -966,11 +966,11 @@ async function init(){
 
     const summaryNodesEl = document.getElementById("summary_nodes");
     if (summaryNodesEl) {
-        summaryNodesEl.textContent = nodeCounts.total.toLocaleString(MeshI18n.language);
+        summaryNodesEl.textContent = nodeCounts.total.toLocaleString(MeshI18n.locale);
     }
     const summaryGatewaysEl = document.getElementById("summary_gateways");
     if (summaryGatewaysEl) {
-        summaryGatewaysEl.textContent = gatewayCounts.total.toLocaleString(MeshI18n.language);
+        summaryGatewaysEl.textContent = gatewayCounts.total.toLocaleString(MeshI18n.locale);
     }
 
     // Packet types pie
@@ -995,10 +995,10 @@ async function init(){
             const elPackets = document.getElementById("summary_packets");
             const elSeen = document.getElementById("summary_seen");
             if (elPackets) {
-                elPackets.textContent = (countsJson.total_packets || 0).toLocaleString(MeshI18n.language);
+                elPackets.textContent = (countsJson.total_packets || 0).toLocaleString(MeshI18n.locale);
             }
             if (elSeen) {
-                elSeen.textContent = (countsJson.total_seen || 0).toLocaleString(MeshI18n.language);
+                elSeen.textContent = (countsJson.total_seen || 0).toLocaleString(MeshI18n.locale);
             }
         }
     } catch (err) {

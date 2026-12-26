@@ -444,7 +444,7 @@ function makeNodePopup(node) {
         ["Hardware", node.hw_model],
         [MeshI18n.t("Firmware"), node.firmware, true],
         [MeshI18n.t("Last seen"), node.last_seen_us
-            ? new Date(Number(node.last_seen_us) / 1000).toLocaleString(MeshI18n.language)
+            ? new Date(Number(node.last_seen_us) / 1000).toLocaleString(MeshI18n.locale)
             : MeshI18n.t("Unknown"), !!node.last_seen_us],
     ]});
 }
@@ -452,7 +452,7 @@ function makeNodePopup(node) {
 function formatLastSeen(us) {
     if (!us) return "—";
     const d = new Date(us / 1000);
-    return d.toLocaleString(MeshI18n.language, {
+    return d.toLocaleString(MeshI18n.locale, {
         month: "2-digit",
         day: "2-digit",
         hour: "2-digit",
@@ -461,7 +461,7 @@ function formatLastSeen(us) {
 }
 
 function formatLocalTime(us){
-    return new Date(us / 1000).toLocaleString(MeshI18n.language, {
+    return new Date(us / 1000).toLocaleString(MeshI18n.locale, {
         month: "2-digit",
         day: "2-digit",
         hour: "2-digit",
@@ -1061,7 +1061,7 @@ function packetRowHtml(pkt) {
         <td class="c-from">${fromCell}</td>
         <td class="c-to">${toCell}</td>
         <td class="c-port">${portLabel(pkt.portnum)}${inlineLinks}</td>
-        <td class="c-size">${sizeBytes.toLocaleString(MeshI18n.language)} B</td>
+        <td class="c-size">${sizeBytes.toLocaleString(MeshI18n.locale)} B</td>
     </tr>
     <tr class="payload-row">
         <td colspan="6" class="payload-cell">${safePayload}</td>
@@ -1437,14 +1437,14 @@ async function loadPacketHistogram(first = false) {
         for (let i = 23; i >= 0; i--) {
             const start = latest - i * HOUR;
             keys.push(String(start));
-            labels.push(new Date(start).toLocaleTimeString(MeshI18n.language, { hour: "2-digit", minute: "2-digit" }));
+            labels.push(new Date(start).toLocaleTimeString(MeshI18n.locale, { hour: "2-digit", minute: "2-digit" }));
         }
     } else {
         for (let i = days - 1; i >= 0; i--) {
             const d = new Date();
             d.setDate(d.getDate() - i);
             keys.push(dayKeyFromDate(d));
-            labels.push(d.toLocaleDateString(MeshI18n.language, { month: "short", day: "numeric" }));
+            labels.push(MeshI18n.named(d.toLocaleDateString(MeshI18n.locale, { month: "short", day: "numeric" })));
         }
     }
     const bucketOf = hourUs => {
@@ -1614,7 +1614,7 @@ async function loadNodeStats(nodeId) {
 
         document.getElementById("info-stats").classList.remove("is-loading");
         document.getElementById("info-stats").textContent =
-            MeshI18n.t("24h · Packets sent: {packets} · Times seen: {seen}", {packets: packets.toLocaleString(MeshI18n.language), seen: seen.toLocaleString(MeshI18n.language)});
+            MeshI18n.t("24h · Packets sent: {packets} · Times seen: {seen}", {packets: packets.toLocaleString(MeshI18n.locale), seen: seen.toLocaleString(MeshI18n.locale)});
     } catch (err) {
         console.error("Failed to load node stats:", err);
         document.getElementById("info-stats").classList.remove("is-loading");

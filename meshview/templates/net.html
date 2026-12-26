@@ -217,7 +217,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // Each net is a group of rows under a heading row: its week, the days its
     // check-ins span and how many there are.
     const nets = [];
-    const dayFormat = new Intl.DateTimeFormat(MeshI18n.language, {day: "numeric", month: "short", year: "numeric"});
+    const dayFormat = new Intl.DateTimeFormat(MeshI18n.locale, {day: "numeric", month: "short", year: "numeric"});
     function addNet(net, tag) {
         const rows = checkInsOf(net.packets, tag);
         const body = table.createTBody();
@@ -238,11 +238,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         title.textContent = current
             ? MeshI18n.t("This week")
             : MeshI18n.t("Week {week}", {week: isoWeek(from)});
-        dates.textContent = dayFormat.formatRange(from, to);
+        dates.textContent = MeshI18n.named(dayFormat.formatRange(from, to));
         const count = document.createElement("span");
         count.className = "net-week-count";
         count.title = MeshI18n.t("Check-ins");
-        count.textContent = rows.length.toLocaleString(MeshI18n.language);
+        count.textContent = rows.length.toLocaleString(MeshI18n.locale);
         th.append(title, dates, count);
         head.append(th);
         const entry = {body, head, rows};
@@ -260,7 +260,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     // its heading stays on top. Text sorts ascending first; rows without a value
     // go last; ties keep arrival order.
     const netSort = {key: "time", asc: true};
-    const collator = new Intl.Collator(MeshI18n.language, {sensitivity: "base", numeric: true});
+    const collator = new Intl.Collator(MeshI18n.locale, {sensitivity: "base", numeric: true});
     const sortValue = {time: row => row.num, node: row => row.name, channel: row => row.channel};
     function sorted(rows) {
         const value = sortValue[netSort.key];
@@ -296,10 +296,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             cell(row, "c-num", String(num));
             const when = document.createElement("a");
             when.href = `/packet/${encodeURIComponent(packet.storage_id ?? packet.id)}`;
-            when.textContent = date.toLocaleString(MeshI18n.language, {
+            when.textContent = MeshI18n.named(date.toLocaleString(MeshI18n.locale, {
                 weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
-            });
-            when.title = `${date.toLocaleString(MeshI18n.language)} · ${netTranslations.view_packet_details || MeshI18n.t("View packet details")}`;
+            }));
+            when.title = `${date.toLocaleString(MeshI18n.locale)} · ${netTranslations.view_packet_details || MeshI18n.t("View packet details")}`;
             cell(row, "c-time", when);
             const node = document.createElement("a");
             node.href = `/node/${encodeURIComponent(packet.from_node_id)}`;

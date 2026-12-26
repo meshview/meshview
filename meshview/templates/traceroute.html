@@ -106,7 +106,7 @@ function addPathEdges(path, edges, style, snrs = []) {
 }
 
 function snrText(snr) {
-    return `${snr.toLocaleString(MeshI18n.language, { maximumFractionDigits: 2 })} dB`;
+    return `${snr.toLocaleString(MeshI18n.locale, { maximumFractionDigits: 2 })} dB`;
 }
 
 function pathKey(path) {
