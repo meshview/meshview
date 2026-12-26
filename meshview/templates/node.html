@@ -800,7 +800,7 @@ async function drawNeighbors(src, nids) {
         L.polyline(
             [[srcLat, srcLon], [lat, lon]],
             { color: "gray", weight: 1 }
-        ).addTo(map);
+        ).addTo(map).bringToBack();
     }
 
     ensureMapVisible();

@@ -952,7 +952,7 @@ async function renderRadioMap() {
                     weight: info.packets ? 2 + Math.min(4, Math.log10(info.packets + 1) * 1.6) : 2.5,
                     dashArray: LINK_DASHES[kind],
                     opacity: info.hint ? 0.25 : info.shared ? 0.4 : 0.85,
-                }).bindPopup(popup, { closeButton: false }).addTo(radioMapLayer);
+                }).bindPopup(popup, { closeButton: false }).addTo(radioMapLayer).bringToBack();
             }
         }
         // A node that is only a hint is drawn as faint as its line.

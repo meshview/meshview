@@ -724,6 +724,9 @@ map.createPane("precisionPane").style.zIndex = 350;
 var precisionLayer = L.layerGroup();
 map.createPane("utilizationPane").style.zIndex = 360;
 var utilizationLayer = L.layerGroup();
+// The links too, in a pane of their own: their arrows are drawn again at every
+// zoom, which among the nodes would leave them on top.
+map.createPane("edgePane").style.zIndex = 390;
 var trafficHeatLayer = L.heatLayer([], {
     radius: 34,
     blur: 18,
@@ -1522,7 +1525,7 @@ function highlightSelectedNode(id){
     marker.setStyle({ color: primary, weight: 3 });
     marker.bringToFront();
     selectedHalo = L.circleMarker(marker.getLatLng(), {
-        radius: 20, stroke: false, fillColor: primary, fillOpacity: HALO_OPACITY, interactive: false
+        pane: "edgePane", radius: 20, stroke: false, fillColor: primary, fillOpacity: HALO_OPACITY, interactive: false
     }).addTo(map);
     selectedHalo.bringToBack();
 }
@@ -1532,6 +1535,19 @@ window.clearMapSelection = () => { selectedNodeId = null; edgeLayer.clearLayers(
    It hides for the zoom, and comes back after it. */
 map.on("zoomstart", () => selectedHalo?.setStyle({ fillOpacity: 0 }));
 map.on("zoomend", () => selectedHalo?.setStyle({ fillOpacity: HALO_OPACITY }));
+
+/* An arrow head whose tip stops short of the node it points at, by as many
+   pixels as its dot takes, which would cover it. */
+function edgeArrow(gap, pathOptions){
+    const arrow = L.Symbol.arrowHead({ pixelSize: 6, polygon: false, pathOptions });
+    return {
+        buildSymbol(point, latLngs, map, index, total){
+            const heading = point.heading * Math.PI / 180;
+            const tip = map.project(point.latLng).subtract([gap * Math.sin(heading), -gap * Math.cos(heading)]);
+            return arrow.buildSymbol({ ...point, latLng: map.unproject(tip) }, latLngs, map, index, total);
+        }
+    };
+}
 
 async function onNodeClick(node){
     if (typeof openMapNodeInspector === "function") openMapNodeInspector(node);
@@ -1555,7 +1571,7 @@ async function onNodeClick(node){
             const fLatLng = getNodeLatLng(f);
             const tLatLng = getNodeLatLng(t);
             const line  = L.polyline([[fLatLng.lat, fLatLng.lng], [tLatLng.lat, tLatLng.lng]], {
-                color, weight: 3
+                pane: "edgePane", color, weight: 3
             }).addTo(edgeLayer);
 
             if(edge.type === "traceroute"){
@@ -1564,19 +1580,13 @@ async function onNodeClick(node){
                         {
                             offset: '100%',
                             repeat: 0,
-                            symbol: L.Symbol.arrowHead({
-                                pixelSize:5,
-                                polygon:false,
-                                pathOptions:{stroke:true,color}
-                            })
+                            symbol: edgeArrow(edge.to === node.key ? 11 : 7,
+                                { pane: "edgePane", stroke: true, weight: 3, color })
                         }
                     ]
                 }).addTo(edgeLayer);
             }
         });
-        // Keep the selected dot above its own connection lines.
-        selectedMarker?.bringToFront();
-
     } catch(err){
         console.error("Failed to load edges for node", node.key, err);
     }
