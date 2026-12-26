@@ -174,10 +174,10 @@ async fn sightings_come_latest_first() {
         json!({"seen": [
             {"packet_id": 7, "node_id": 21, "rx_time": 101, "hop_limit": 2, "hop_start": 3,
              "channel": "LongFast", "rx_snr": null, "rx_rssi": -95, "topic": "msh/b",
-             "import_time_us": 2000},
+             "import_time_us": 2000, "relay_node": null},
             {"packet_id": 7, "node_id": 20, "rx_time": 100, "hop_limit": 3, "hop_start": 3,
              "channel": "LongFast", "rx_snr": 6.25, "rx_rssi": -90, "topic": "msh/a",
-             "import_time_us": 1000},
+             "import_time_us": 1000, "relay_node": null},
         ]})
     );
 
@@ -426,6 +426,50 @@ async fn relays_are_told_by_the_last_byte_of_their_id() {
              "rssi_avg": -100.0, "rssi_min": -110, "rssi_max": -90,
              "snr_avg": 4.0, "snr_min": 2.0, "snr_max": 6.0, "direct_packets": 1},
         ]})
+    );
+
+    // A packet's: 3 through 0x14, shared by the two 10 hears straight, and by
+    // 50, which does not say through whom; 5 through a byte 10 hears nobody
+    // straight end in.
+    let (status, body) = api.get("/api/v1/packets_seen/3/relays").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!({"relays": [{"node_id": 10, "relay_node": 0x14, "candidates": [
+            {"node_id": 20, "long_name": "Twenty", "short_name": "T20"},
+            {"node_id": 276, "long_name": null, "short_name": null},
+        ]}]})
+    );
+    assert_eq!(
+        api.get("/api/v1/packets_seen/5/relays").await.1,
+        json!({"relays": [{"node_id": 10, "relay_node": 0x63, "candidates": []}]})
+    );
+    // Heard straight, it was through none; and what was heard an hour after
+    // it was says nothing of who relayed it.
+    for (packet, relays) in [
+        (1, json!([])),
+        (
+            7,
+            json!([{"node_id": 10, "relay_node": 0x14, "candidates": []}]),
+        ),
+    ] {
+        assert_eq!(
+            api.get(&format!("/api/v1/packets_seen/{packet}/relays"))
+                .await
+                .1["relays"],
+            relays
+        );
+    }
+    // The sender is not its own relay.
+    api.exec("UPDATE packet_seen SET from_node_id = 20 WHERE packet_id = 4")
+        .await;
+    assert_eq!(
+        api.get("/api/v1/packets_seen/4/relays").await.1["relays"][0]["candidates"],
+        json!([{"node_id": 276, "long_name": null, "short_name": null}])
+    );
+    assert_eq!(
+        api.get("/api/v1/packets_seen/x/relays").await.0,
+        StatusCode::BAD_REQUEST
     );
 
     // A node no gateway heard straight relayed to none.

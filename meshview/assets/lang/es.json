@@ -715,6 +715,7 @@
     "Relayed": "Retransmitidos",
     "Candidates": "Candidatos",
     "The last byte of the relay's id": "El último byte del id del relé",
+    "The node this gateway hears directly whose id ends in {byte}": "El nodo que esta puerta de enlace oye directamente y cuyo id acaba en {byte}",
     "No node heard directly ends in {byte}": "Ningún nodo oído directamente acaba en {byte}",
     "({n} direct)": "({n} directas)",
     "Shared byte: it cannot be told which of them it was.": "Byte compartido: no se puede saber cuál de ellos fue.",

@@ -384,6 +384,22 @@ impl Reader {
         on!(self, direct_counts(node_id, direction, since_us))
     }
 
+    /// The nodes a gateway heard straight in its latest `limit` direct
+    /// receptions between two times, the most heard first. It reads no more
+    /// than those, however busy the gateway.
+    pub async fn latest_direct_counts(
+        &self,
+        gateway: i64,
+        since_us: i64,
+        until_us: i64,
+        limit: i64,
+    ) -> Result<Vec<DirectCount>> {
+        on!(
+            self,
+            latest_direct_counts(gateway, since_us, until_us, limit)
+        )
+    }
+
     /// The payloads of the latest packets of a port a node sent, latest first.
     pub async fn latest_payloads(
         &self,
@@ -856,6 +872,10 @@ pub struct PacketSeen {
     pub rx_rssi: Option<i64>,
     pub topic: Option<String>,
     pub import_time_us: Option<i64>,
+    /// The last byte of the id of the node it was heard from.
+    pub relay_node: Option<i64>,
+    /// The node that sent the packet.
+    pub from_node_id: Option<i64>,
 }
 
 /// The Alembic revision Meshview 4.0 leaves, which this program agrees to take

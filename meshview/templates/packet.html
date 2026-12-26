@@ -30,17 +30,25 @@
 #seen-container[hidden] { display:none; }
 #seen-container h5 { padding:16px 20px; margin:0!important; color:var(--mesh-text); font-size:15px; }
 .seen-table { margin:0; }
+/* Who a gateway heard it from: a byte, and the nodes it may be once known. */
+.seen-table .c-relay .relay-byte { display:inline-block; min-width:2.6em; padding:1px 6px; border-radius:var(--mesh-radius-xs); background:var(--mesh-soft); color:var(--mesh-text); font:600 12px ui-monospace,Consolas,monospace; text-align:center; }
+.seen-table .c-relay.is-empty { color:var(--mesh-muted); }
+.seen-table .c-relay a + a::before { content:" · "; color:var(--mesh-muted); }
 /* "Seen by" cards: gateway and time / RSSI, SNR, channel and hops; hop groups stay as headings. */
 .seen-table.is-cards { padding:12px; }
 .mesh-data-page .seen-table.card-table.is-cards tbody tr.hop-group { grid-column:1 / -1; display:block; padding:6px 2px 0; border:0; background:none; }
 .mesh-data-page .seen-table.card-table.is-cards tbody tr.hop-group td { padding:0!important; border:0!important; background:none!important; }
 .mesh-data-page .seen-table.card-table.is-cards tr.seen-row { grid-template-columns:auto auto minmax(0,1fr) auto; grid-template-areas:"gw gw gw time" "rssi snr chan hops"; }
+.mesh-data-page .seen-table.card-table.is-cards tr.seen-row:has(.c-relay:not(.is-empty)) { grid-template-areas:"gw gw gw time" "rssi snr chan hops" "relay relay relay relay"; }
 .mesh-data-page .seen-table.card-table.is-cards .c-gw { grid-area:gw; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .mesh-data-page .seen-table.card-table.is-cards .c-time { grid-area:time; text-align:right; white-space:nowrap; font-size:12px; color:var(--mesh-muted); }
 .mesh-data-page .seen-table.card-table.is-cards :is(.c-rssi,.c-snr) { font-size:13px; white-space:nowrap; }
 .mesh-data-page .seen-table.card-table.is-cards .c-rssi { grid-area:rssi; }
 .mesh-data-page .seen-table.card-table.is-cards .c-snr { grid-area:snr; }
 .mesh-data-page .seen-table.card-table.is-cards :is(.c-rssi,.c-snr)::before { content:attr(data-label) " "; color:var(--mesh-muted); }
+.mesh-data-page .seen-table.card-table.is-cards .c-relay { grid-area:relay; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mesh-data-page .seen-table.card-table.is-cards .c-relay::before { content:attr(data-label) " "; color:var(--mesh-muted); }
+.mesh-data-page .seen-table.card-table.is-cards .c-relay.is-empty { display:none; }
 .mesh-data-page .seen-table.card-table.is-cards .c-channel { grid-area:chan; font-size:12px; color:var(--mesh-muted); }
 .mesh-data-page .seen-table.card-table.is-cards .c-hops { grid-area:hops; justify-self:end; font-size:12px; color:var(--mesh-muted); }
 #loading { color:var(--mesh-muted); text-align:center; padding:20px; background:var(--mesh-surface); border:1px solid var(--mesh-border); border-radius:var(--mesh-radius); }
@@ -78,6 +86,7 @@
                         <th class="is-number" data-translate-lang="rssi">RSSI</th>
                         <th class="is-number" data-translate-lang="snr">SNR</th>
                         <th class="is-number" data-translate-lang="hops">Hops</th>
+                        <th>{{ "Relay" | tr }}</th>
                         <th data-translate-lang="channel">Channel</th>
                         <th data-translate-lang="time">Time</th>
                     </tr>
@@ -382,6 +391,36 @@ function formatHopDisplay(hopKey, hopStart){
     return `${hopKey}/${startVal}`;
 }
 
+const relayHex = byte => Number(byte).toString(16).padStart(2, "0");
+
+// Who the gateway heard it from, as the byte the firmware tells; the nodes it
+// may be come later. Heard directly, it was from the sender.
+function relayCell(s, hopKey){
+    if (Number(hopKey) === 0 || s.relay_node == null) return `<td class="c-relay is-empty">—</td>`;
+    return `<td class="c-relay" data-label="${MeshI18n.h("Relay")}" data-relay="${s.node_id}-${s.relay_node}">
+        <span class="relay-byte" title="${MeshI18n.h("The last byte of the relay's id")}">${relayHex(s.relay_node)}</span>
+        <span class="relay-nodes"></span></td>`;
+}
+
+async function loadRelayNodes(){
+    if (!seenTableBody.querySelector("[data-relay]")) return;
+    const res = await fetch(`/api/v1/packets_seen/${packetId}/relays`);
+    if (!res.ok) throw new Error(`relays returned ${res.status}`);
+    for (const relay of (await res.json()).relays){
+        const byte = relayHex(relay.relay_node);
+        const links = relay.candidates.map(node =>
+            `<a href="/node/${node.node_id}">${escapeHtml(node.long_name || node.short_name || node.node_id)}</a>`);
+        const title = !links.length ? MeshI18n.t("No node heard directly ends in {byte}", {byte})
+            : links.length > 1 ? MeshI18n.t("Shared byte: it cannot be told which of them it was.")
+            : MeshI18n.t("The node this gateway hears directly whose id ends in {byte}", {byte});
+        seenTableBody.querySelectorAll(`[data-relay="${relay.node_id}-${relay.relay_node}"]`).forEach(cell => {
+            cell.title = title;
+            cell.querySelector(".relay-byte").removeAttribute("title");
+            cell.querySelector(".relay-nodes").innerHTML = links.join("");
+        });
+    }
+}
+
 /* ---------------------------------------------
    Render grouped gateway table + map markers
 ----------------------------------------------*/
@@ -453,6 +492,7 @@ seenTableBody.innerHTML = Object.keys(hopGroups)
                     <td class="c-rssi" data-label="RSSI">${s.rx_rssi ?? "—"}</td>
                     <td class="c-snr" data-label="SNR">${s.rx_snr ?? "—"}</td>
                     <td class="c-hops" title="${MeshI18n.h("Hops")}">${hopDisplay}</td>
+                    ${relayCell(s, hopKey)}
                     <td class="c-channel">${escapeHtml(s.channel ?? "—")}</td>
                     <td class="c-time">${timeStr}</td>
                 </tr>
@@ -461,7 +501,7 @@ seenTableBody.innerHTML = Object.keys(hopGroups)
 
         return `
             <tr class="hop-group">
-                <td colspan="6"
+                <td colspan="7"
                     style="
                         background:var(--mesh-soft);
                         font-weight:700;
@@ -475,6 +515,8 @@ seenTableBody.innerHTML = Object.keys(hopGroups)
             ${rows}
         `;
     }).join("");
+    // Not waited for: the table says enough without them.
+    loadRelayNodes().catch(err => console.error("Failed to load the relays", err));
 
 
     /* ---------------------------------------------

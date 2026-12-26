@@ -80,7 +80,7 @@ pub async fn packet_sightings(pool: &PgPool, packet_id: i64) -> Result<Vec<Packe
         "SELECT packet_id, node_id, rx_time, hop_limit::bigint AS hop_limit, \
                 hop_start::bigint AS hop_start, channel, rx_snr, rx_rssi::bigint AS rx_rssi, \
                 (SELECT topic.name FROM topic WHERE topic.id = packet_seen.topic_id) AS topic, \
-                import_time_us \
+                import_time_us, relay_node::bigint AS relay_node, from_node_id \
          FROM packet_seen WHERE packet_id = $1 \
          ORDER BY import_time_us DESC NULLS LAST, node_id, rx_time",
     )
@@ -95,7 +95,7 @@ pub async fn sightings_of(pool: &PgPool, packet_ids: &[i64]) -> Result<Vec<Packe
         "SELECT packet_id, node_id, rx_time, hop_limit::bigint AS hop_limit, \
                 hop_start::bigint AS hop_start, channel, rx_snr, rx_rssi::bigint AS rx_rssi, \
                 (SELECT topic.name FROM topic WHERE topic.id = packet_seen.topic_id) AS topic, \
-                import_time_us \
+                import_time_us, relay_node::bigint AS relay_node, from_node_id \
          FROM packet_seen WHERE packet_id IN (",
     );
     let mut ids = query.separated(", ");
@@ -210,6 +210,34 @@ pub async fn direct_counts(
         .fetch_all(pool)
         .await
         .context("counting direct receptions")
+}
+
+pub async fn latest_direct_counts(
+    pool: &PgPool,
+    gateway: i64,
+    since_us: i64,
+    until_us: i64,
+    limit: i64,
+) -> Result<Vec<DirectCount>> {
+    // From idx_packet_seen_direct alone, whose conditions these are.
+    sqlx::query_as(
+        "SELECT s.from_node_id AS peer, n.long_name, n.short_name, count(*) AS packets \
+         FROM (SELECT from_node_id FROM packet_seen \
+               WHERE node_id = $1 AND import_time_us >= $2 AND import_time_us <= $3 \
+                 AND hop_start > 0 AND hop_limit = hop_start AND rx_rssi <> 0 \
+               ORDER BY import_time_us DESC LIMIT $4) s \
+         LEFT JOIN node n ON n.node_id = s.from_node_id \
+         WHERE s.from_node_id IS NOT NULL \
+         GROUP BY s.from_node_id, n.long_name, n.short_name \
+         ORDER BY packets DESC, peer",
+    )
+    .bind(gateway)
+    .bind(since_us)
+    .bind(until_us)
+    .bind(limit)
+    .fetch_all(pool)
+    .await
+    .context("counting the latest direct receptions")
 }
 
 pub async fn latest_payloads(

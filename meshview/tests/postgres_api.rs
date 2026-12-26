@@ -644,6 +644,8 @@ const URIS: &[&str] = &[
     "/api/v1/snapshots/daily?days=2",
     "/api/v1/packets_seen/4",
     "/api/v1/packets_seen/900",
+    "/api/v1/packets_seen/4/relays",
+    "/api/v1/packets_seen/900/relays",
     "/api/v1/packets_seen?packet_ids=900,4,900,12345",
     "/api/v1/packets_seen?packet_ids=4,x",
     "/api/v1/node/257/direct_receptions",

@@ -10,11 +10,12 @@
 
 use super::error::{ApiError, ErrorBody};
 use super::params::{Params, parse_db_int};
-use crate::db::{DirectCount, Direction, Node, RelayedCount};
+use crate::db::{DirectCount, Direction, Node, PacketSeen, RelayedCount};
 use crate::state::AppState;
 use axum::Json;
 use axum::extract::{Path, State};
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
 use utoipa::ToSchema;
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -139,6 +140,38 @@ pub struct RelayGateway {
     /// How many packets it heard straight from the node.
     #[schema(example = 40)]
     pub direct_packets: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PacketRelays {
+    /// One for each gateway and relay it heard the packet through.
+    pub relays: Vec<PacketRelay>,
+}
+
+/// A relay a gateway heard a packet through, and the nodes it may be.
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+pub struct PacketRelay {
+    /// The gateway.
+    #[schema(example = 825542997)]
+    pub node_id: i64,
+    /// The last byte of the relay's id, from 1 to 255.
+    #[schema(example = 162)]
+    pub relay_node: i64,
+    /// The nodes the gateway had lately heard straight whose id ends in the
+    /// relay's byte, the one heard most first. None when it had heard none of
+    /// them; more than one when the byte is shared.
+    pub candidates: Vec<PacketRelayCandidate>,
+}
+
+/// A node a packet's relay may be.
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+pub struct PacketRelayCandidate {
+    #[schema(example = 2925605860_i64)]
+    pub node_id: i64,
+    #[schema(example = "KMesh3")]
+    pub long_name: Option<String>,
+    #[schema(example = "KM3")]
+    pub short_name: Option<String>,
 }
 
 /// The last byte of a node's id, which is how relays are told.
@@ -390,6 +423,100 @@ pub async fn relayed(
         relay_node,
         gateways: gateways(counts, &direct),
     }))
+}
+
+/// How far back from a packet its relays are looked for among what each
+/// gateway heard straight.
+const PACKET_RELAYS_WINDOW_US: i64 = 7 * 24 * 3_600_000_000;
+
+/// The most direct receptions of each gateway read for it. Whoever relays to
+/// a gateway is heard by it all the time, so the latest tell it as often as
+/// the whole week does, at a cost that does not grow with the mesh.
+const PACKET_RELAYS_RECEPTIONS: i64 = 1000;
+
+/// The relays each gateway heard the packet through, at a hop at least, with
+/// the time it was last heard so.
+fn relays_by_gateway(rows: &[PacketSeen]) -> BTreeMap<i64, (BTreeSet<i64>, i64)> {
+    let mut by_gateway: BTreeMap<i64, (BTreeSet<i64>, i64)> = BTreeMap::new();
+    for row in rows {
+        let (Some(relay), Some(time)) = (row.relay_node, row.import_time_us) else {
+            continue;
+        };
+        if row.hop_start > row.hop_limit {
+            let (relays, last) = by_gateway.entry(row.node_id).or_default();
+            relays.insert(relay);
+            *last = (*last).max(time);
+        }
+    }
+    by_gateway
+}
+
+/// A packet's relays
+///
+/// Who each gateway heard a packet through, when it had taken a hop at least:
+/// the last byte of the id of the node it heard it from, which is all the
+/// firmware tells, and the nodes it may be.
+///
+/// Those are the ones the gateway had heard straight, at no hops, in the week
+/// before, by its latest 1000 such receptions, whose id ends in that byte: a
+/// relay a gateway hears is one it can hear directly. The node that sent the
+/// packet is never one of them. Even a single one is the likely relay, not a
+/// certain one.
+#[utoipa::path(
+    get,
+    path = "/packets_seen/{packet_id}/relays",
+    tag = "packets",
+    params(("packet_id" = i64, Path, description = "The packet's id, in decimal.")),
+    responses(
+        (status = 200, description = "The relays, maybe none", body = PacketRelays),
+        (status = 400, description = "`packet_id` is not an integer", body = ErrorBody),
+        (status = 500, description = "They could not be read", body = ErrorBody),
+    )
+)]
+pub async fn packet_relays(
+    State(state): State<AppState>,
+    Path(packet_id): Path<String>,
+) -> Result<Json<PacketRelays>, ApiError> {
+    let packet_id = parse_db_int(&packet_id)
+        .ok_or_else(|| ApiError::bad_request("Invalid or missing packet_id"))?;
+    let db = state.db()?;
+    let internal = |e| ApiError::internal("Internal server error", &e);
+
+    let rows = db.packet_sightings(packet_id).await.map_err(internal)?;
+    let sender = rows.iter().find_map(|row| row.from_node_id);
+    let by_gateway = relays_by_gateway(&rows);
+    let mut relays = Vec::new();
+    for (gateway, (bytes, until_us)) in by_gateway {
+        let direct = db
+            .latest_direct_counts(
+                gateway,
+                until_us - PACKET_RELAYS_WINDOW_US,
+                until_us,
+                PACKET_RELAYS_RECEPTIONS,
+            )
+            .await
+            .map_err(internal)?;
+        relays.extend(bytes.into_iter().map(|relay_node| {
+            PacketRelay {
+                node_id: gateway,
+                relay_node,
+                candidates: direct
+                    .iter()
+                    .filter(|peer| {
+                        relay_byte(peer.peer) == relay_node
+                            && Some(peer.peer) != sender
+                            && peer.peer != gateway
+                    })
+                    .map(|peer| PacketRelayCandidate {
+                        node_id: peer.peer,
+                        long_name: peer.long_name.clone(),
+                        short_name: peer.short_name.clone(),
+                    })
+                    .collect(),
+            }
+        }));
+    }
+    Ok(Json(PacketRelays { relays }))
 }
 
 #[cfg(test)]

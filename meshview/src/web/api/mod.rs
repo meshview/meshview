@@ -58,6 +58,7 @@ pub fn v1() -> OpenApiRouter<AppState> {
         .routes(routes!(direct_receptions::direct_receptions))
         .routes(routes!(relays::relays))
         .routes(routes!(relays::relayed))
+        .routes(routes!(relays::packet_relays))
         .routes(routes!(checks::checks))
         .routes(routes!(packet_counts::packet_counts))
         .routes(routes!(coverage::coverage))

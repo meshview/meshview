@@ -53,6 +53,11 @@ pub struct Sighting {
     /// When it was stored, in microseconds since the epoch.
     #[schema(example = 1736370123456789_i64)]
     pub import_time_us: Option<i64>,
+    /// The last byte of the id of the node the gateway heard it from, from 1
+    /// to 255; null when the firmware did not say. At no hops it is the
+    /// sender's own.
+    #[schema(example = 162)]
+    pub relay_node: Option<i64>,
 }
 
 /// Packet sightings
@@ -101,6 +106,7 @@ pub async fn packets_seen(
                 rx_rssi: row.rx_rssi,
                 topic: row.topic,
                 import_time_us: row.import_time_us,
+                relay_node: row.relay_node,
             })
             .collect(),
     }))
@@ -271,6 +277,8 @@ mod tests {
             rx_rssi: Some(rssi),
             topic: None,
             import_time_us: None,
+            relay_node: None,
+            from_node_id: None,
         }
     }
 
