@@ -714,7 +714,7 @@ function renderPieChart(elId,data,name){
             },
             label:{
                 show:true,
-                formatter:"{b}\n{d}%",
+                formatter:p => `${p.name}\n${p.percent.toLocaleString(MeshI18n.language)}%`,
                 color:"#64748b",
                 fontSize:10,
                 lineHeight:13
