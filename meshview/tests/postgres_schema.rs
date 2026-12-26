@@ -85,6 +85,13 @@ async fn a_python_database_is_taken_over_and_ends_up_like_a_new_one() {
     .fetch_one(&mut conn)
     .await
     .unwrap();
+    let sender: bool = sqlx::query_scalar(
+        "SELECT s.from_node_id = p.from_node_id FROM packet_seen s JOIN packet p ON p.id = s.packet_id",
+    )
+    .fetch_one(&mut conn)
+    .await
+    .unwrap();
+    assert!(sender);
     assert_eq!(topic, "msh/EU_868/2/e/LongFast/!12345678");
     conn.close().await.unwrap();
     python.drop().await;

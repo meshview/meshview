@@ -31,7 +31,16 @@ CREATE TABLE topic (
 );
 INSERT INTO topic (name) SELECT DISTINCT topic FROM packet_seen WHERE topic IS NOT NULL;
 ALTER TABLE packet_seen ADD COLUMN topic_id INTEGER;
-UPDATE packet_seen SET topic_id = (SELECT topic.id FROM topic WHERE topic.name = packet_seen.topic);
+
+-- And who sent the packet, which its row in packet already says: whom a
+-- gateway hears straight is asked for its sightings by the hundred, and going
+-- to the packet of each, scattered over the table, was nearly all it cost.
+-- Filled for the sightings already there too, as they are written again
+-- anyway for their topics.
+ALTER TABLE packet_seen ADD COLUMN from_node_id BIGINT;
+UPDATE packet_seen SET
+	topic_id = (SELECT topic.id FROM topic WHERE topic.name = packet_seen.topic),
+	from_node_id = (SELECT packet.from_node_id FROM packet WHERE packet.id = packet_seen.packet_id);
 ALTER TABLE packet_seen DROP COLUMN topic;
 
 -- The Python models declared this index, but no migration ever created it, so no
@@ -74,11 +83,11 @@ CREATE INDEX idx_packet_channel_time_us ON packet (channel, import_time_us);
 
 -- A gateway's direct receptions, the packets it heard at no hops, are a small
 -- part of its sightings, and this index keeps only those, with what is shown of
--- them: the node page's chart of them is answered from it alone, without
--- reading each sighting to find out whether it was one. The conditions are the
--- query's own, word for word, as SQLite needs to know it can use it.
+-- them: whom a gateway hears straight, and how well, is answered from it alone,
+-- without reading each sighting to find out whether it was one. The conditions
+-- are the query's own, word for word, as SQLite needs to know it can use it.
 CREATE INDEX IF NOT EXISTS idx_packet_seen_direct
-	ON packet_seen (node_id, import_time_us, packet_id, rx_rssi, rx_snr)
+	ON packet_seen (node_id, import_time_us, from_node_id, packet_id, rx_rssi, rx_snr)
 	WHERE hop_start > 0 AND hop_limit = hop_start AND rx_rssi <> 0;
 
 -- Who a gateway heard each packet from: the node that relayed it last, or the

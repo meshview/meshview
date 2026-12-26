@@ -233,8 +233,8 @@ impl Store {
             .execute(
                 "INSERT INTO packet_seen \
                  (packet_id, node_id, channel, rx_time, rx_snr, rx_rssi, hop_limit, hop_start, \
-                  topic_id, import_time_us, relay_node) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+                  topic_id, import_time_us, relay_node, from_node_id) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
                  ON CONFLICT (packet_id, node_id, rx_time) DO NOTHING",
                 &[
                     Arg::Int(packet_id),
@@ -254,6 +254,7 @@ impl Store {
                     Arg::Int(topic_id),
                     Arg::Int(now_us()),
                     Arg::OptInt(relay_node(packet)),
+                    Arg::Int(i64::from(packet.from)),
                 ],
             )
             .await

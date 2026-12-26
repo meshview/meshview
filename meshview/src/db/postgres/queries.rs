@@ -141,14 +141,13 @@ pub async fn direct_receptions(
     // not a gateway's own packet.
     let sql = match direction {
         Direction::Received => {
-            "SELECT p.from_node_id AS peer, n.long_name, n.short_name, s.packet_id, \
+            "SELECT s.from_node_id AS peer, n.long_name, n.short_name, s.packet_id, \
                     s.import_time_us AS time_us, s.rx_rssi::bigint AS rssi, s.rx_snr AS snr \
              FROM packet_seen s \
-             JOIN packet p ON p.id = s.packet_id \
-             LEFT JOIN node n ON n.node_id = p.from_node_id \
+             LEFT JOIN node n ON n.node_id = s.from_node_id \
              WHERE s.node_id = $1 AND s.import_time_us >= $2 \
                AND s.hop_start > 0 AND s.hop_limit = s.hop_start AND s.rx_rssi <> 0 \
-               AND p.from_node_id IS NOT NULL AND p.from_node_id <> s.node_id \
+               AND s.from_node_id IS NOT NULL AND s.from_node_id <> s.node_id \
              ORDER BY s.import_time_us DESC NULLS LAST, s.packet_id DESC LIMIT $3"
         }
         Direction::Transmitted => {
@@ -183,14 +182,13 @@ pub async fn direct_counts(
     // other side.
     let sql = match direction {
         Direction::Received => {
-            "SELECT p.from_node_id AS peer, n.long_name, n.short_name, count(*) AS packets \
+            "SELECT s.from_node_id AS peer, n.long_name, n.short_name, count(*) AS packets \
              FROM packet_seen s \
-             JOIN packet p ON p.id = s.packet_id \
-             LEFT JOIN node n ON n.node_id = p.from_node_id \
+             LEFT JOIN node n ON n.node_id = s.from_node_id \
              WHERE s.node_id = $1 AND s.import_time_us >= $2 \
                AND s.hop_start > 0 AND s.hop_limit = s.hop_start AND s.rx_rssi <> 0 \
-               AND p.from_node_id IS NOT NULL AND p.from_node_id <> s.node_id \
-             GROUP BY p.from_node_id, n.long_name, n.short_name \
+               AND s.from_node_id IS NOT NULL AND s.from_node_id <> s.node_id \
+             GROUP BY s.from_node_id, n.long_name, n.short_name \
              ORDER BY packets DESC, peer"
         }
         Direction::Transmitted => {

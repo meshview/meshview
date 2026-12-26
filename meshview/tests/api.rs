@@ -249,6 +249,12 @@ async fn direct_receptions_are_those_heard_at_no_hops() {
         .unwrap();
     }
 
+    api.exec(
+        "UPDATE packet_seen SET from_node_id = \
+         (SELECT from_node_id FROM packet WHERE packet.id = packet_id)",
+    )
+    .await;
+
     let (status, body) = api.get("/api/v1/node/10/direct_receptions").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["direction"], "received");
@@ -372,6 +378,12 @@ async fn relays_are_told_by_the_last_byte_of_their_id() {
         .await
         .unwrap();
     }
+
+    api.exec(
+        "UPDATE packet_seen SET from_node_id = \
+         (SELECT from_node_id FROM packet WHERE packet.id = packet_id)",
+    )
+    .await;
 
     let (status, body) = api.get("/api/v1/node/10/relays").await;
     assert_eq!(status, StatusCode::OK);

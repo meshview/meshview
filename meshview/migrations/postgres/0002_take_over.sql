@@ -14,9 +14,10 @@ DROP TABLE IF EXISTS migration_status;
 DROP TABLE IF EXISTS example;
 
 -- The topics the sightings arrived on, each once, and in a sighting the number
--- of its own; see the SQLite migration of the same number. Changing the
--- column's type writes the table once, where an UPDATE would leave every row
--- twice; the function is there because USING takes no subquery.
+-- of its own, and who sent its packet; see the SQLite migration of the same
+-- number. Both are filled by changing the columns' types, which writes the
+-- table once, where an UPDATE would leave every row twice; the functions are
+-- there because USING takes no subquery.
 CREATE TABLE topic (
 	id SERIAL NOT NULL,
 	name VARCHAR NOT NULL,
@@ -26,9 +27,15 @@ CREATE TABLE topic (
 INSERT INTO topic (name) SELECT DISTINCT topic FROM packet_seen WHERE topic IS NOT NULL;
 CREATE FUNCTION pg_temp.topic_number(VARCHAR) RETURNS INTEGER LANGUAGE sql
 	AS 'SELECT id FROM topic WHERE name = $1';
-ALTER TABLE packet_seen ALTER COLUMN topic TYPE INTEGER USING pg_temp.topic_number(topic);
+CREATE FUNCTION pg_temp.packet_sender(BIGINT) RETURNS BIGINT LANGUAGE sql
+	AS 'SELECT from_node_id FROM packet WHERE id = $1';
+ALTER TABLE packet_seen ADD COLUMN from_node_id BIGINT;
+ALTER TABLE packet_seen
+	ALTER COLUMN topic TYPE INTEGER USING pg_temp.topic_number(topic),
+	ALTER COLUMN from_node_id TYPE BIGINT USING pg_temp.packet_sender(packet_id);
 ALTER TABLE packet_seen RENAME COLUMN topic TO topic_id;
 DROP FUNCTION pg_temp.topic_number(VARCHAR);
+DROP FUNCTION pg_temp.packet_sender(BIGINT);
 
 -- The Python models declared this index, but no migration ever created it.
 -- Looking a traceroute up by its packet is what the traceroute page does.
@@ -57,7 +64,7 @@ CREATE INDEX IF NOT EXISTS idx_packet_channel_time_us ON packet (channel, import
 -- Only the direct receptions, with what is shown of them; see the SQLite
 -- migration of the same number.
 CREATE INDEX IF NOT EXISTS idx_packet_seen_direct
-	ON packet_seen (node_id, import_time_us DESC, packet_id, rx_rssi, rx_snr)
+	ON packet_seen (node_id, import_time_us DESC, from_node_id, packet_id, rx_rssi, rx_snr)
 	WHERE hop_start > 0 AND hop_limit = hop_start AND rx_rssi <> 0;
 
 -- Who a gateway heard each packet from, as the last byte of the relay's id;

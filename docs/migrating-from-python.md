@@ -62,7 +62,11 @@ the sightings' topics, which move to a table of their own. What changes:
   file does not shrink by itself: the space is used again as old sightings are
   cleaned up, or given back at once by `sqlite3 packets.db VACUUM`, with
   Meshview stopped and room on the disk for a second copy.
-- `packet_seen` gets a `relay_node` column: who the gateway heard the packet
+- `packet_seen` gets a `from_node_id` column: who sent the packet, as `packet`
+  has it, so that the nodes a gateway hears straight are read from
+  `idx_packet_seen_direct` alone. It is filled for the sightings stored before
+  too.
+- `packet_seen` gets a `relay_node` column too: who the gateway heard the packet
   from, the node that relayed it last or the sender itself, as the last byte of
   its id, which is all the firmware tells. Sightings stored before have none.
   `idx_packet_seen_relayed` keeps the sightings heard through a relay, by

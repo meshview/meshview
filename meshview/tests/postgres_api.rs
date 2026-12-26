@@ -551,6 +551,13 @@ async fn rows(pool: &Pool, now: i64) {
         .await
         .unwrap();
     }
+    tx.execute(
+        "UPDATE packet_seen SET from_node_id = \
+         (SELECT from_node_id FROM packet WHERE packet.id = packet_id)",
+        &[],
+    )
+    .await
+    .unwrap();
     for (day, nodes) in [("2026-11-01", 10), ("2026-11-02", 12), ("2026-11-03", 9)] {
         tx.execute_either(
             "INSERT INTO daily_snapshot VALUES (?, ?, 100, 3, 1)",

@@ -77,6 +77,7 @@ async fn a_python_envelope_is_stored_as_python_stores_it() {
     assert_eq!(seen.get::<i64, _>("hop_limit"), 3);
     assert_eq!(seen.get::<i64, _>("hop_start"), 3);
     assert_eq!(seen.get::<String, _>("name"), topic);
+    assert_eq!(seen.get::<i64, _>("from_node_id"), 0xdead_beef);
     // The firmware did not say who it heard it from.
     assert_eq!(seen.get::<Option<i64>, _>("relay_node"), None);
 }

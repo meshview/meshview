@@ -21,7 +21,8 @@ What it does, in one transaction, so that it either all happens or none of it:
   migration_status, and the unused example table), exactly as Python creates it;
 - removes what Meshview added: its indexes (idx_traceroute_packet_id and those
   on a node, a port or a channel, and the time), the relay_node column of
-  packet_seen (who each sighting was heard from), the topic table, each topic
+  packet_seen (who each sighting was heard from) and its from_node_id (who sent
+  its packet, which the packet says), the topic table, each topic
   going back to the sightings that arrived on it, the public_key column of node
   (each node's latest key) and its index, its position_precision column, the
   job_run table (what its scheduled jobs did), the text_message table and its
