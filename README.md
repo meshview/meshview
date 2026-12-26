@@ -51,8 +51,9 @@ everything it serves inside it.
   signal at every step, and the links of the whole mesh by use or by SNR.
 - **Chat, weekly net and statistics**: public messages by channel and searched
   in the database, check-ins week by week, and what the mesh carries.
-- **For each visitor**: English, Spanish or Galician, light or dark, a soft or a
-  technical style, picture or vector maps, on a phone or a large screen.
+- **For each visitor**: English, Spanish, Galician or Portuguese, light or dark,
+  a soft or a technical style, picture or vector maps, on a phone or a large
+  screen.
 - **An API** over all of it, with its reference built in at `/api/docs`.
 - **Easy to run**: SQLite or PostgreSQL, MQTT 5 or 3.1.1, plain or over TLS, one
   process or an ingester with many web servers, health probes, and consistent
