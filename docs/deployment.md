@@ -264,7 +264,9 @@ podman run -d --name meshview -p 8081:8081 -v meshview-data:/data \
 
 ## Kubernetes
 
-The rules above translate into:
+With SQLite, the rules above translate into what follows. With PostgreSQL the
+pods can run on any node and need no volume: leave out the affinity, the data
+volume and the `CronJob`.
 
 - One `ingest`, never more: `replicas: 1` and `strategy: Recreate`, so that an
   update stops the old one before it starts the new one.

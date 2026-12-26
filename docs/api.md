@@ -94,6 +94,9 @@ for changing in a future version instead.
 | `/api/v1/stats/count` with only a window | `total_seen` counts the sightings of the packets imported in it | It counts the sightings imported in it, which an index alone answers: nearly the same, as few packets are heard again later. |
 | `/api/v1/stats/count` without filters | Counted on every request | Counted again at most every five minutes, when asked for, in the background: the totals can be that far behind, and no request waits for a count but the first. |
 | `/api/v1/stats/channels` | Not there | The packets of the latest hours or days by channel, to everyone and to a single node, each channel marked as named by a preset or not, for the statistics' packets by channel and by destination. |
+| `/api/v1/edges` `count` and `snr` | Not there | How many traceroutes went through each link, and the SNR heard on it, for the mesh graph to weigh its links by. |
+| `/api/v1/edges?initiator=` and `target=` | Not there | Only the links of the traceroutes a node started, or that went to it. |
+| `/api/v1/packets_seen?packet_ids=` | Not there | For each of several packets, how many gateways heard it and the range of signal and hops they heard it with, for the tables of packets. |
 | `/api/v1/messages` | Not there | The text messages, as `/api/v1/packets?portnum=1` answers them, filtered by channel and searched in their text and their senders' names by the database, in full pages, for the chat's filters. From the messages kept for it, which are those stored since this version, not before. |
 | `/api/v1/messages/channels` | Not there | The channels of the text messages `/api/v1/messages` can find, for the chat's channel filter. |
 | `/api/v1/node/{node_id}/packet_counts` | Not there | How many packets from or to a node were stored each hour of the latest 30 days at most, by port, counted by the server, for the node page's packets chart. |

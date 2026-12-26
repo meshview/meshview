@@ -1,9 +1,11 @@
 # Meshview configuration.
 #
-# The sections and keys are the Python Meshview's: moving a config.ini over is
-# quoting the strings and writing booleans, numbers and lists as such. Every key
-# is optional and shown here with an example or its default. A key or section
-# Meshview does not know is an error, so a typo does not go unnoticed.
+# Every key is optional and shown here with an example or its default, and
+# docs/configuration.md describes them all. A key or section Meshview does not
+# know is an error, so a typo does not go unnoticed.
+#
+# The sections and keys of the Python Meshview are kept: to bring a config.ini
+# over, scripts/convert-config.py writes it as this file.
 #
 # Any value can also come from the environment as MESHVIEW_<SECTION>__<KEY>,
 # which wins over this file, for example MESHVIEW_DATABASE__CONNECTION_STRING or
@@ -17,13 +19,19 @@
 bind = "*"
 # Port to run the web server on.
 port = 8081
+# HTTPS is a reverse proxy's to serve: the Python version's tls_cert is
+# deprecated, accepted with a warning until the next version.
 
 # -------------------------
 # Site Appearance & Behavior
 # -------------------------
 [site]
-# Optional domain metadata exposed by /api/config; does not configure binding or TLS.
+# The address Meshview is reached at, such as mesh.example.org, for link previews
+# to take their pictures from. It does not configure binding or TLS.
 domain = ""
+# Each visitor reads the pages in their own language: the Python version's
+# language is deprecated, accepted with a warning until the next version.
+
 # Site title to show in the browser title bar and headers.
 title = "My Mesh"
 # Short tagline for this installation, shown in the page footer and used as the
@@ -100,7 +108,7 @@ net_tag = "#Meshview"
 [mqtt]
 # MQTT server hostname or IP.
 server = "mqtt.example.org"
-# 1883 by default, or 8883 with tls on.
+# Without this key, 1883, or 8883 with tls on: change it or remove it for TLS.
 port = 1883
 # New in Meshview: "auto" tries MQTT 5 and then 3.1.1, and keeps whichever the
 # broker takes; "5" or "3.1.1" speak only that one.
@@ -127,11 +135,12 @@ tls_client_key = ""
 # Database Configuration
 # -------------------------
 [database]
-# SQLAlchemy's form, as in the Python version: three slashes and a relative
-# path, or four for an absolute one. A driver suffix such as +aiosqlite is
-# accepted and ignored. PostgreSQL is not supported yet.
+# SQLite, with three slashes and a relative path or four for an absolute one, or
+# PostgreSQL, in a database created for it. SQLAlchemy's form, as in the Python
+# version: a driver suffix such as +aiosqlite or +asyncpg is ignored.
 #   sqlite:///packets.db
 #   sqlite:////var/lib/meshview/packets.db
+#   postgresql://meshview:secret@db.example.org:5432/meshview
 connection_string = "sqlite:///packets.db"
 
 # -------------------------
@@ -145,7 +154,8 @@ days_to_keep = 14
 # Daily cleanup time, local time (the TZ environment variable, UTC without it).
 hour = 2
 minute = 0
-# Run SQLite VACUUM after cleanup.
+# Run VACUUM after cleanup. SQLite writes the whole database again, and needs
+# room on the disk for it.
 vacuum = false
 
 # The Python version's backup_enabled, backup_dir, backup_hour and backup_minute

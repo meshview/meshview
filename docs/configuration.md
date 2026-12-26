@@ -139,7 +139,7 @@ once it is restarted.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `domain` | string | `""` | The address Meshview is reached at, such as `mesh.example.org` (HTTPS is assumed unless it starts with `http://`). Link previews take their pictures from it, `/static/og.png` and, for a node, `/static/og-node.png`; without it, the same pictures from the project's website. Also exposed by `/api/config`; it does not configure binding or TLS. |
+| `domain` | string | `""` | The address Meshview is reached at, such as `mesh.example.org` (HTTPS is assumed unless it starts with `http://`). Link previews take their pictures from it, `/static/og.png` and, for a node, `/static/og-node.png`; without it, the same pictures from the project's website. Also exposed by `/api/v1/config`; it does not configure binding or TLS. |
 | `language` | string | | **Deprecated**, ignored with a warning, and removed in the next version: the pages and the API reference come in the language each visitor's browser asks for, `en` or `es`, else English, and a visitor can choose another in the preferences in the header, which keep it in a cookie. |
 | `title` | string | `""` | Site title, in the browser title bar, headers and link previews. |
 | `message` | string | `""` | Tagline, shown in the footer and used as the page description, link previews included. |
@@ -169,7 +169,7 @@ once it is restarted.
 | `firehose_interval` | whole number | `3` | Seconds between firehose refreshes. Zero or less disables polling. |
 | `map_kiosk_lock` | boolean | `false` | The map's kiosk mode (`/map?kiosk`) without its full screen button, so that nothing on the screen leaves it: for a kiosk proper. New in Meshview. |
 | `weekly_net_message` | string | `""` | Text at the top of the weekly net page: what the net is and how to take part. Empty, the page explains it itself, in the visitor's language. There is no schedule: any check-in in the week counts. |
-| `net_tag` | string | `"#Meshview"` | Tag that makes a text message a check-in, anywhere in it and in any case. The weekly net page lists them a week at a time, the earliest from each node, as they were sent, the tag marked. |
+| `net_tag` | string | `"#Meshview"` | Tag that makes a text message a check-in, anywhere in it and in any case. The weekly net page lists them a week at a time, the latest from each node, as they were sent, the tag marked. |
 | `net_week_start` | string | `"monday"` | The day the weekly net's weeks start on, from `monday` to `sunday`: each runs seven days from midnight of that day, in the visitor's local time. New in Meshview. |
 
 ### `[map_channel_colors]`
@@ -249,7 +249,7 @@ The daily cleanup, run by the writer (`run` or `ingest`). See
 | `days_to_keep` | whole number | `14` | How many days of data to keep. |
 | `hour` | whole number | `2` | Hour of the daily cleanup, [local time](#local-time) (0 to 23). |
 | `minute` | whole number | `0` | Minute of the daily cleanup (0 to 59). |
-| `vacuum` | boolean | `false` | Run SQLite's `VACUUM` after cleaning up, giving the space freed back to the filesystem. |
+| `vacuum` | boolean | `false` | Run `VACUUM` after cleaning up. In SQLite it gives the space freed back to the filesystem, writing the whole database again, which needs room on the disk for it; in PostgreSQL it leaves it to be used again. |
 | `backup_enabled` | boolean | | **Deprecated**, ignored with a warning, and removed in the next version: Meshview does not back up by itself. Use [`meshview backup`](deployment.md#backups). |
 | `backup_dir` | string | | **Deprecated**, as `backup_enabled`. |
 | `backup_hour` | whole number | | **Deprecated**, as `backup_enabled`. |

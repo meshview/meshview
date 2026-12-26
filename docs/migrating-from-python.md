@@ -43,7 +43,7 @@ INFO meshview::db::sqlite: database is Python meshview at Alembic 44612e74a798, 
 INFO meshview::db::sqlite: database migrated to meshview at migration 2
 ```
 
-No data is lost: every row stays, in the tables and columns it was in, but for
+No data is lost: every row of the mesh's stays, in the tables and columns it was in, but for
 the sightings' topics, which move to a table of their own. What changes:
 
 - The Python version's bookkeeping goes: `alembic_version`, `migration_status`,
@@ -60,6 +60,9 @@ the sightings' topics, which move to a table of their own. What changes:
   `idx_packet_seen_direct` and `idx_packet_seen_direct_from`, of only the
   sightings heard at no hops, by gateway and by sender, for a node's direct
   receptions, in place of `idx_packet_seen_node_id`.
+- `idx_packet_channel_time_us` is added, for the packets of a channel, and two
+  indexes that repeated what a key already holds go: `idx_packet_seen_packet_id`
+  and `idx_node_node_id`.
 - The topics go to a table of their own, `topic`, each written once, and
   `packet_seen` keeps its number, `topic_id`, in place of the whole `topic`. It
   is what makes the take over take its time in a large database, as every
@@ -85,6 +88,10 @@ the sightings' topics, which move to a table of their own. What changes:
   packets as before.
 - A table of Meshview's own is added: `job_run`, the record of what the daily
   cleanup and snapshot did, which the Python version kept in a JSON file.
+- And another, `text_message`, with an index of the words in it: the text
+  messages sent to everyone, for the chat to filter and search. Only those
+  received from then on: the ones stored before are still in their packets, but
+  the chat's search does not find them.
 - Meshview records its own migrations in `_sqlx_migrations`.
 
 ### Going back
@@ -226,7 +233,14 @@ lines indented, becomes a TOML multi-line string (`"""..."""`).
 | Link to a map of every instance | to MeshviewWorld, unless `meshviewworld = False` | to the Meshview Planet in `planet_url`, none by default |
 | API addresses | `/api/...` | `/api/v1/...`; the old ones redirect. See [API](api.md). |
 | API reference | `static/api.html` | `/api/docs`, generated from the code; `/api.html` and `/api-chat.html` redirect to it |
-| Web pages | rendered on every request | the same pages, rendered once at start, and their files built into the binary |
+| Web pages | rendered on every request | redesigned, rendered once at start, and their files built into the binary |
+| Map | the nodes and their packets, a traffic heat map and a kiosk mode | those, and layers for position precision and channel utilization, nodes by how lately they were heard, and vector maps |
+| A node's radio | its neighbours, in the node's page | a page of its own, with who it hears and who hears it, straight, as neighbours or through relays |
+| A node's set-up | — | checked in its page: shared keys, too many hops, broadcasts too frequent and more. See [`[checks]`](configuration.md#checks). |
+| Traceroutes and mesh graph | paths and links | with the SNR of each step, the links by use or by SNR, and the routes to or from a node |
+| Chat | filtered and searched among the messages loaded | filtered and searched in the database; messages sent to one node are not shown |
+| Appearance | light or dark | that, an accent colour, and a soft or a technical style, for each visitor to choose |
+| Database | SQLite or PostgreSQL | the same two, with the same answers from either |
 | Language of the pages | `[site] language`, for everyone | each visitor's: the one their browser asks for, or the one they choose in the preferences; `[site] language` is deprecated and ignored |
 | Traceroute graph | `/graph/traceroute/{id}`, an SVG drawn by Graphviz | redirects to the traceroute's page, `/traceroute/{id}`, which draws it |
 | Scripts and styles | sent as they are | compressed for browsers that take it |

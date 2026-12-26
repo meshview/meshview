@@ -4,11 +4,9 @@
 //! What becomes of a packet once it has been opened: the rows it adds and the
 //! nodes it updates.
 //!
-//! This follows the Python Meshview's `mqtt_store.process_envelope` closely,
-//! quirks included, because the point of this stage of the port is that both
-//! write the same database from the same traffic. Where the Python version does
-//! something odd it is kept and said so, to be changed deliberately later rather
-//! than by accident now.
+//! This began as the Python Meshview's `mqtt_store.process_envelope`, and still
+//! stores the packets as it does. Where the Python version does something odd it
+//! is kept and said so, to be changed deliberately rather than by accident.
 
 use super::opened::Opened;
 use crate::db::Pool;

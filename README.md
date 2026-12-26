@@ -38,25 +38,39 @@ the two are independent projects, and improvements travel between them.
 What ships is a single binary, statically linked and bringing its own libc, with
 everything it serves inside it.
 
-## Status
+## What it does
 
-Everything the Python Meshview 4.0 does, it does: it reads its configuration,
-takes a Python Meshview database over or creates one, in SQLite or in
-PostgreSQL, ingests from MQTT (plain or over TLS), runs the daily cleanup and
-snapshot, makes consistent backups, and serves the API and the web pages.
+- **A live map**: nodes and the packets they send as they arrive, by channel,
+  with layers for traffic, position precision and channel utilization, and a
+  kiosk mode for a screen on the wall.
+- **Every node**: its telemetry, position, packets and predicted coverage, and
+  checks that point out what its owner can fix.
+- **The radio**: who each node hears and who hears it, straight or through which
+  relays, and how well.
+- **Traceroutes and the mesh graph**: the path of each traceroute with its
+  signal at every step, and the links of the whole mesh by use or by SNR.
+- **Chat, weekly net and statistics**: public messages by channel and searched
+  in the database, check-ins week by week, and what the mesh carries.
+- **For each visitor**: English or Spanish, light or dark, a soft or a technical
+  style, picture or vector maps, on a phone or a large screen.
+- **An API** over all of it, with its reference built in at `/api/docs`.
+- **Easy to run**: SQLite or PostgreSQL, MQTT 5 or 3.1.1, plain or over TLS, one
+  process or an ingester with many web servers, health probes, and consistent
+  backups while it works.
 
-Ingestion stores the packets the Python version stores, byte for byte: both were
-run side by side on the same broker and compared. The API answers what the
-Python version answers, apart from the bugs it fixes: every packet, traceroute
-and node contact of a real database has been compared.
-
-[What is done](docs/README.md#what-is-done).
+Coming from the Python Meshview 4.0,
+[what is different](docs/migrating-from-python.md#what-else-is-different) has
+the two side by side.
 
 ## Running it
 
+Download the binary for your machine from the
+[latest release](https://github.com/meshview/meshview/releases/latest), and
+[sample.config.toml](sample.config.toml) with it:
+
 ```sh
 cp sample.config.toml config.toml   # and set [mqtt] to your broker
-meshview                          # ingests and serves on http://localhost:8081
+./meshview                          # ingests and serves on http://localhost:8081
 ```
 
 Or with the container image, configured from the environment:

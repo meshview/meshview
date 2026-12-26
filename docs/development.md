@@ -60,6 +60,8 @@ What the integration tests cover:
 | `ingest.rs` | Envelopes encrypted and serialised by the Python protobufs and `cryptography` are stored exactly as the Python version stores them, unknown fields included. |
 | `http.rs` | Routes per role, probes, the reference, and the redirects. |
 | `api.rs` | The API endpoints, against a small database: what they answer, their errors, and compression. |
+| `pages.rs` | The web pages and their files: every page answers, in each language, with what it links to and its redirects. |
+| `convert_config.rs` | `scripts/convert-config.py` turns a `config.ini` into a `config.toml` Meshview reads as the Python version read the INI. Needs `python3`; skipped without it. |
 | `shutdown.rs` | Closing the database leaves no `-wal` or `-shm` behind. |
 | `lifecycle.rs` | Whole processes, `run` and `ingest`, started against an unreachable broker and stopped. |
 | `jobs.rs` | The daily cleanup and snapshot, the record of their runs, and `backup` copying a database that is being written. |
@@ -85,9 +87,10 @@ What they promise is **from one release to the next**:
   brings the database of any earlier one up to date, from 1.0.0 on.
 - Between releases there is no such promise. `master` may add migrations, edit
   them or join them, and a database that followed it then needs putting right
-  by hand, or going back to a backup. The program goes by the migrations'
-  numbers, so it does not notice one edited after it was applied. Run releases
-  on a database that matters.
+  by hand, or going back to a backup. A migration edited after it was applied
+  goes unnoticed at first, as the program looks at their numbers only, until the
+  next one is to be applied, which is then refused. Run releases on a database
+  that matters.
 - A release has one migration at most: those added since the last one are
   joined into it before tagging.
 
