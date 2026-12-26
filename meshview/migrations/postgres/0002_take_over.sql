@@ -13,6 +13,23 @@ DROP TABLE IF EXISTS alembic_version;
 DROP TABLE IF EXISTS migration_status;
 DROP TABLE IF EXISTS example;
 
+-- The topics the sightings arrived on, each once, and in a sighting the number
+-- of its own; see the SQLite migration of the same number. Changing the
+-- column's type writes the table once, where an UPDATE would leave every row
+-- twice; the function is there because USING takes no subquery.
+CREATE TABLE topic (
+	id SERIAL NOT NULL,
+	name VARCHAR NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (name)
+);
+INSERT INTO topic (name) SELECT DISTINCT topic FROM packet_seen WHERE topic IS NOT NULL;
+CREATE FUNCTION pg_temp.topic_number(VARCHAR) RETURNS INTEGER LANGUAGE sql
+	AS 'SELECT id FROM topic WHERE name = $1';
+ALTER TABLE packet_seen ALTER COLUMN topic TYPE INTEGER USING pg_temp.topic_number(topic);
+ALTER TABLE packet_seen RENAME COLUMN topic TO topic_id;
+DROP FUNCTION pg_temp.topic_number(VARCHAR);
+
 -- The Python models declared this index, but no migration ever created it.
 -- Looking a traceroute up by its packet is what the traceroute page does.
 CREATE INDEX IF NOT EXISTS idx_traceroute_packet_id ON traceroute (packet_id);

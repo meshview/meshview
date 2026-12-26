@@ -157,11 +157,13 @@ async fn daily_snapshots_come_oldest_first() {
 #[tokio::test]
 async fn sightings_come_latest_first() {
     let api = api().await;
+    api.exec("INSERT INTO topic (id, name) VALUES (1, 'msh/a'), (2, 'msh/b')")
+        .await;
     api.exec(
         "INSERT INTO packet_seen (packet_id, node_id, rx_time, hop_limit, hop_start, channel, \
-         rx_snr, rx_rssi, topic, import_time_us) VALUES \
-         (7, 20, 100, 3, 3, 'LongFast', 6.25, -90, 'msh/a', 1000), \
-         (7, 21, 101, 2, 3, 'LongFast', NULL, -95, 'msh/b', 2000)",
+         rx_snr, rx_rssi, topic_id, import_time_us) VALUES \
+         (7, 20, 100, 3, 3, 'LongFast', 6.25, -90, 1, 1000), \
+         (7, 21, 101, 2, 3, 'LongFast', NULL, -95, 2, 2000)",
     )
     .await;
 

@@ -21,7 +21,7 @@ use meshview_proto::meshtastic::{
     Data, HardwareModel, MapReport, MeshPacket, PortNum, Position, User,
 };
 use meshview_proto::wire;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::warn;
 
@@ -43,6 +43,23 @@ const UNKNOWN_NODE_NAME: &str = "unknown name";
 
 /// The length of a Meshtastic public key.
 const PUBLIC_KEY_LEN: usize = 32;
+
+/// The number a topic is stored under, giving it one if it is new.
+async fn store_topic(tx: &mut Tx<'_>, topic: &str) -> Result<i64> {
+    tx.execute(
+        "INSERT INTO topic (name) VALUES (?) ON CONFLICT (name) DO NOTHING",
+        &[Arg::Text(topic)],
+    )
+    .await
+    .context("storing the topic")?;
+    tx.integer(
+        "SELECT CAST(id AS BIGINT) FROM topic WHERE name = ?",
+        &[Arg::Text(topic)],
+    )
+    .await
+    .context("looking the topic up")?
+    .context("the topic just stored is not there")
+}
 
 /// What happened to a message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +87,9 @@ pub struct Store {
     /// Gateways already marked as such, so the mark is written once per process
     /// rather than once per packet.
     gateways: HashSet<i64>,
+    /// The number each topic is stored under, so that it is looked for once per
+    /// process rather than once per packet.
+    topics: HashMap<String, i64>,
 }
 
 impl Store {
@@ -87,6 +107,7 @@ impl Store {
         Ok(Self {
             pool,
             gateways: gateways.into_iter().collect(),
+            topics: HashMap::new(),
         })
     }
 
@@ -200,13 +221,19 @@ impl Store {
             .context("marking the gateway")?;
         }
 
+        let known_topic = self.topics.get(topic).copied();
+        let topic_id = match known_topic {
+            Some(id) => id,
+            None => store_topic(&mut tx, topic).await?,
+        };
+
         // Whether this gateway's report of the packet is new: a repeated one,
         // such as a bridge's echo or a gateway sending it again, adds nothing.
         let new_sighting = tx
             .execute(
                 "INSERT INTO packet_seen \
                  (packet_id, node_id, channel, rx_time, rx_snr, rx_rssi, hop_limit, hop_start, \
-                  topic, import_time_us, relay_node) \
+                  topic_id, import_time_us, relay_node) \
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
                  ON CONFLICT (packet_id, node_id, rx_time) DO NOTHING",
                 &[
@@ -224,7 +251,7 @@ impl Store {
                     Arg::Int(i64::from(packet.rx_rssi.unwrap_or(0))),
                     Arg::Int(i64::from(packet.hop_limit)),
                     Arg::Int(i64::from(packet.hop_start)),
-                    Arg::Text(topic),
+                    Arg::Int(topic_id),
                     Arg::Int(now_us()),
                     Arg::OptInt(relay_node(packet)),
                 ],
@@ -319,6 +346,10 @@ impl Store {
         }
 
         tx.commit().await?;
+        // Only now: had it been undone, its number could go to another topic.
+        if known_topic.is_none() {
+            self.topics.insert(topic.to_owned(), topic_id);
+        }
         Ok(outcome)
     }
 

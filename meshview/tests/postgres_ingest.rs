@@ -419,7 +419,7 @@ async fn rows(pool: &Pool) -> Vec<String> {
                 text("channel"),
                 text("rx_snr"),
                 text("rx_rssi"),
-                text("topic"),
+                text("(SELECT name FROM topic WHERE topic.id = topic_id)"),
             ],
         ),
         (

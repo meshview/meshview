@@ -79,7 +79,8 @@ pub async fn packet_sightings(pool: &PgPool, packet_id: i64) -> Result<Vec<Packe
     sqlx::query_as(
         "SELECT packet_id, node_id, rx_time, hop_limit::bigint AS hop_limit, \
                 hop_start::bigint AS hop_start, channel, rx_snr, rx_rssi::bigint AS rx_rssi, \
-                topic, import_time_us \
+                (SELECT topic.name FROM topic WHERE topic.id = packet_seen.topic_id) AS topic, \
+                import_time_us \
          FROM packet_seen WHERE packet_id = $1 \
          ORDER BY import_time_us DESC NULLS LAST, node_id, rx_time",
     )
@@ -93,7 +94,8 @@ pub async fn sightings_of(pool: &PgPool, packet_ids: &[i64]) -> Result<Vec<Packe
     let mut query = QueryBuilder::new(
         "SELECT packet_id, node_id, rx_time, hop_limit::bigint AS hop_limit, \
                 hop_start::bigint AS hop_start, channel, rx_snr, rx_rssi::bigint AS rx_rssi, \
-                topic, import_time_us \
+                (SELECT topic.name FROM topic WHERE topic.id = packet_seen.topic_id) AS topic, \
+                import_time_us \
          FROM packet_seen WHERE packet_id IN (",
     );
     let mut ids = query.separated(", ");

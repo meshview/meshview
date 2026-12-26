@@ -15,6 +15,25 @@ DROP TABLE IF EXISTS alembic_version;
 DROP TABLE IF EXISTS migration_status;
 DROP TABLE IF EXISTS example;
 
+-- The topics the sightings arrived on, each once. There are as many as
+-- gateways and channels, a few hundred, and the Python version wrote the whole
+-- of it in every sighting: a third of packet_seen, the largest table, was the
+-- same few topics over and over. A sighting now keeps the number of its own.
+--
+-- The space goes back to the file as old sightings are cleaned up, or at once
+-- with a VACUUM, which is left to whoever runs this as it writes the whole
+-- database again.
+CREATE TABLE topic (
+	id INTEGER NOT NULL,
+	name VARCHAR NOT NULL,
+	PRIMARY KEY (id),
+	UNIQUE (name)
+);
+INSERT INTO topic (name) SELECT DISTINCT topic FROM packet_seen WHERE topic IS NOT NULL;
+ALTER TABLE packet_seen ADD COLUMN topic_id INTEGER;
+UPDATE packet_seen SET topic_id = (SELECT topic.id FROM topic WHERE topic.name = packet_seen.topic);
+ALTER TABLE packet_seen DROP COLUMN topic;
+
 -- The Python models declared this index, but no migration ever created it, so no
 -- database has it. Looking a traceroute up by its packet is what the traceroute
 -- page does.

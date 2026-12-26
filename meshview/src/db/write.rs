@@ -120,6 +120,23 @@ impl Tx<'_> {
         })
     }
 
+    /// The integer a query answers with, a `BIGINT` in PostgreSQL, if any.
+    pub async fn integer(&mut self, sql: &'static str, args: &[Arg<'_>]) -> Result<Option<i64>> {
+        Ok(match self {
+            Self::Sqlite(tx) => {
+                bind!(sqlx::query_scalar(sql), args)
+                    .fetch_optional(&mut **tx)
+                    .await?
+            }
+            #[cfg(feature = "postgres")]
+            Self::Postgres(tx) => {
+                bind!(sqlx::query_scalar(sqlx::AssertSqlSafe(numbered(sql))), args)
+                    .fetch_optional(&mut **tx)
+                    .await?
+            }
+        })
+    }
+
     pub async fn commit(self) -> Result<()> {
         match self {
             Self::Sqlite(tx) => tx.commit().await?,

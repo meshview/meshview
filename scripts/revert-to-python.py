@@ -21,7 +21,8 @@ What it does, in one transaction, so that it either all happens or none of it:
   migration_status, and the unused example table), exactly as Python creates it;
 - removes what Meshview added: its indexes (idx_traceroute_packet_id and those
   on a node, a port or a channel, and the time), the relay_node column of
-  packet_seen (who each sighting was heard from), the public_key column of node
+  packet_seen (who each sighting was heard from), the topic table, each topic
+  going back to the sightings that arrived on it, the public_key column of node
   (each node's latest key) and its index, its position_precision column, the
   job_run table (what its scheduled jobs did), the text_message table and its
   search index (the text messages kept for the chat to filter and search) and
@@ -33,8 +34,9 @@ The data, every row of every table, is kept; only the relays, the keys and the
 position precisions Meshview recorded go with their columns, and the copy of
 the text messages it kept for searching, which are still in their packets.
 Dropping the search index needs an SQLite with FTS5, as Python's usually is;
-without it, nothing is changed. Stop Meshview, every process using the
-database, before running it.
+without it, nothing is changed. The sightings are written again whole, so there
+has to be room on the disk for as much as they take. Stop Meshview, every
+process using the database, before running it.
 
 Only the standard library is used.
 """
@@ -76,19 +78,39 @@ RESTORE = [
             )""",
     "INSERT INTO migration_status (id, in_progress) VALUES (1, 0)",
     "DROP INDEX IF EXISTS idx_traceroute_packet_id",
-    "DROP INDEX IF EXISTS idx_packet_seen_node_time_us",
     "DROP INDEX IF EXISTS idx_packet_to_node_time_us",
     "DROP INDEX IF EXISTS idx_packet_portnum_time_us",
     "DROP INDEX IF EXISTS idx_packet_channel_time_us",
-    "DROP INDEX IF EXISTS idx_packet_seen_direct",
-    "DROP INDEX IF EXISTS idx_packet_seen_relayed",
     "DROP INDEX IF EXISTS idx_node_public_key",
     "CREATE INDEX idx_packet_to_node_id ON packet (to_node_id)",
     "CREATE INDEX idx_packet_from_node_id ON packet (from_node_id)",
-    "CREATE INDEX idx_packet_seen_node_id ON packet_seen (node_id)",
-    "CREATE INDEX idx_packet_seen_packet_id ON packet_seen (packet_id)",
     "CREATE INDEX idx_node_node_id ON node (node_id)",
-    "ALTER TABLE packet_seen DROP COLUMN relay_node",
+    # The sightings, with their topics back where Python has them. Made anew, as
+    # a column cannot be added but at the end; its indexes go with the old one.
+    """CREATE TABLE packet_seen_python (
+	packet_id BIGINT NOT NULL,
+	node_id BIGINT NOT NULL,
+	rx_time BIGINT NOT NULL,
+	hop_limit INTEGER,
+	hop_start INTEGER,
+	channel VARCHAR,
+	rx_snr FLOAT,
+	rx_rssi INTEGER,
+	topic VARCHAR,
+	import_time_us BIGINT,
+	PRIMARY KEY (packet_id, node_id, rx_time),
+	FOREIGN KEY(packet_id) REFERENCES packet (id)
+)""",
+    """INSERT INTO packet_seen_python
+	SELECT packet_id, node_id, rx_time, hop_limit, hop_start, channel, rx_snr, rx_rssi,
+		(SELECT topic.name FROM topic WHERE topic.id = packet_seen.topic_id), import_time_us
+	FROM packet_seen ORDER BY packet_seen.rowid""",
+    "DROP TABLE packet_seen",
+    "ALTER TABLE packet_seen_python RENAME TO packet_seen",
+    "CREATE INDEX idx_packet_seen_packet_id ON packet_seen (packet_id)",
+    "CREATE INDEX idx_packet_seen_node_id ON packet_seen (node_id)",
+    "CREATE INDEX idx_packet_seen_import_time_us ON packet_seen (import_time_us)",
+    "DROP TABLE topic",
     "ALTER TABLE node DROP COLUMN public_key",
     "ALTER TABLE node DROP COLUMN position_precision",
     "DROP TABLE IF EXISTS job_run",

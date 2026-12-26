@@ -85,6 +85,11 @@ async fn a_taken_over_database_goes_back_exactly_as_it_was() {
             .unwrap();
         assert_eq!(rows, 1, "{count}");
     }
+    let topic: String = sqlx::query_scalar("SELECT topic FROM packet_seen")
+        .fetch_one(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(topic, "msh/US/bayarea/2/e/LongFast/!12345678");
     conn.close().await.unwrap();
 
     // And Meshview can take it over again.

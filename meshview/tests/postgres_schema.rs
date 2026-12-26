@@ -79,6 +79,13 @@ async fn a_python_database_is_taken_over_and_ends_up_like_a_new_one() {
                 .unwrap();
         assert_eq!(rows, 1, "{table} lost its row");
     }
+    let topic: String = sqlx::query_scalar(
+        "SELECT name FROM packet_seen JOIN topic ON topic.id = packet_seen.topic_id",
+    )
+    .fetch_one(&mut conn)
+    .await
+    .unwrap();
+    assert_eq!(topic, "msh/EU_868/2/e/LongFast/!12345678");
     conn.close().await.unwrap();
     python.drop().await;
     new.drop().await;

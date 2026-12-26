@@ -64,7 +64,8 @@ pub async fn daily_snapshots(pool: &SqlitePool, latest: Option<i64>) -> Result<V
 pub async fn packet_sightings(pool: &SqlitePool, packet_id: i64) -> Result<Vec<PacketSeen>> {
     sqlx::query_as(
         "SELECT packet_id, node_id, rx_time, hop_limit, hop_start, channel, rx_snr, rx_rssi, \
-                topic, import_time_us \
+                (SELECT topic.name FROM topic WHERE topic.id = packet_seen.topic_id) AS topic, \
+                import_time_us \
          FROM packet_seen WHERE packet_id = ? \
          ORDER BY import_time_us DESC, node_id, rx_time",
     )
@@ -77,7 +78,8 @@ pub async fn packet_sightings(pool: &SqlitePool, packet_id: i64) -> Result<Vec<P
 pub async fn sightings_of(pool: &SqlitePool, packet_ids: &[i64]) -> Result<Vec<PacketSeen>> {
     let mut query = QueryBuilder::new(
         "SELECT packet_id, node_id, rx_time, hop_limit, hop_start, channel, rx_snr, rx_rssi, \
-                topic, import_time_us \
+                (SELECT topic.name FROM topic WHERE topic.id = packet_seen.topic_id) AS topic, \
+                import_time_us \
          FROM packet_seen WHERE packet_id IN (",
     );
     let mut ids = query.separated(", ");

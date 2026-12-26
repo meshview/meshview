@@ -64,7 +64,7 @@ async fn a_python_envelope_is_stored_as_python_stores_it() {
     assert_eq!(packet.get::<String, _>("channel"), "LongFast");
     assert_eq!(packet.get::<Vec<u8>, _>("payload"), hex(STORED));
 
-    let seen = sqlx::query("SELECT * FROM packet_seen")
+    let seen = sqlx::query("SELECT * FROM packet_seen JOIN topic ON topic.id = topic_id")
         .fetch_all(&pool)
         .await
         .unwrap();
@@ -76,9 +76,40 @@ async fn a_python_envelope_is_stored_as_python_stores_it() {
     assert_eq!(seen.get::<i64, _>("rx_rssi"), -90);
     assert_eq!(seen.get::<i64, _>("hop_limit"), 3);
     assert_eq!(seen.get::<i64, _>("hop_start"), 3);
-    assert_eq!(seen.get::<String, _>("topic"), topic);
+    assert_eq!(seen.get::<String, _>("name"), topic);
     // The firmware did not say who it heard it from.
     assert_eq!(seen.get::<Option<i64>, _>("relay_node"), None);
+}
+
+#[tokio::test]
+async fn a_topic_is_stored_once_and_found_again() {
+    let dir = TempDir::new().unwrap();
+    let pool = sqlite::open_for_writing(&dir.path().join("packets.db"))
+        .await
+        .unwrap();
+    let topics = ["msh/EU_868/2/e/LongFast/!12345678", "msh/a", "msh/a"];
+
+    // By one process and by the next, which starts knowing none.
+    for start in [1, 11] {
+        let mut store = Store::new(pool.clone()).await.unwrap();
+        for (id, topic) in (start..).zip(topics) {
+            let hello = text(id, 0xa1, 0xffff_ffff, "LongFast", "hola");
+            assert_eq!(store.process(topic, &hello).await.unwrap(), Outcome::Stored);
+        }
+    }
+
+    let stored: Vec<String> = sqlx::query_scalar("SELECT name FROM topic ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored, topics[..2]);
+    let of_each: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM packet_seen JOIN topic ON topic.id = topic_id ORDER BY packet_id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(of_each, [topics, topics].concat());
 }
 
 #[tokio::test]

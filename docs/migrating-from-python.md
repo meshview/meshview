@@ -38,8 +38,8 @@ INFO meshview::db::sqlite: database is Python meshview at Alembic 44612e74a798, 
 INFO meshview::db::sqlite: database migrated to meshview at migration 2
 ```
 
-The data is not touched: the tables, their columns and their rows stay as they
-are, with one column added. What changes:
+No data is lost: every row stays, in the tables and columns it was in, but for
+the sightings' topics, which move to a table of their own. What changes:
 
 - The Python version's bookkeeping goes: `alembic_version`, `migration_status`,
   and `example`, a table an example migration added to every Python database and
@@ -55,6 +55,13 @@ are, with one column added. What changes:
   of a port, as the chat and the statistics by port ask for, and
   `idx_packet_seen_direct`, of only the sightings heard at no hops, for a node's
   direct receptions.
+- The topics go to a table of their own, `topic`, each written once, and
+  `packet_seen` keeps its number, `topic_id`, in place of the whole `topic`. It
+  is what makes the take over take its time in a large database, as every
+  sighting is written again, and it takes about a third off that table. The
+  file does not shrink by itself: the space is used again as old sightings are
+  cleaned up, or given back at once by `sqlite3 packets.db VACUUM`, with
+  Meshview stopped and room on the disk for a second copy.
 - `packet_seen` gets a `relay_node` column: who the gateway heard the packet
   from, the node that relayed it last or the sender itself, as the last byte of
   its id, which is all the firmware tells. Sightings stored before have none.
@@ -88,10 +95,12 @@ scripts/revert-to-python.py --yes packets.db  # gives it back
 
 It puts the Python version's bookkeeping back exactly as Python creates it, and
 removes what Meshview added, in a single transaction: it either all happens
-or none of it does. The data is not touched, so what Meshview ingested in the
-meantime is kept, but for what Meshview keeps for itself: the relays, keys and
-position precisions go with their columns, and the copy of the text messages
-kept for the chat's search, which are still in their packets, with its table.
+or none of it does. The data is kept, what Meshview ingested in the meantime
+included, with the topics back in their sightings, but for what Meshview keeps
+for itself: the relays, keys and position precisions go with their columns, and
+the copy of the text messages kept for the chat's search, which are still in
+their packets, with its table. The sightings are written again whole, so there
+has to be room on the disk for as much as they take.
 It needs Python 3 and nothing else, with an SQLite that has FTS5, as Python's
 usually has: without it, nothing is changed.
 
@@ -111,8 +120,10 @@ from which version on the script refuses.
 ### PostgreSQL
 
 A Python Meshview on PostgreSQL is taken over as one on SQLite: the same
-revision is needed, the data is not touched, and the same bookkeeping goes and
-comes. Meshview's log names `meshview::db::postgres` instead.
+revision is needed, no data is lost, and the same bookkeeping goes and comes.
+The sightings are written again to number their topics, so there has to be room
+for a second copy of `packet_seen` and its indexes while it lasts. Meshview's
+log names `meshview::db::postgres` instead.
 
 There is **no way back** from it: `scripts/revert-to-python.py` is for SQLite
 only. So rather than taking the database itself over, try Meshview on a copy,
