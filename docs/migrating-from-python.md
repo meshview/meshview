@@ -14,9 +14,10 @@ against the database and let it migrate. Until then Meshview refuses the
 database, names the revision it found, and changes nothing.
 
 Those two are the revisions Meshview will ever take over: later ones of the
-Python version are not followed. And the way in is **Meshview 1.0.0**: take the
-database over with it, and only then move on to a later version, which may no
-longer know how to.
+Python version are not followed. Any release takes the database over until one
+says in its notes that it no longer does: from then on, take it over with an
+earlier one first, such as **Meshview 1.0.0**, which always will, and only then
+move on.
 
 To see which revision a database is at:
 
@@ -121,8 +122,8 @@ It needs Python 3 and nothing else, with an SQLite that has FTS5, as Python's
 usually has: without it, nothing is changed.
 
 It only works on **the schema of Meshview 1.0.0**, which is the one taking the
-database over leaves: the first later version to change it ends the way back. It
-refuses, and changes nothing, when:
+database over leaves: the way back lasts until the first release that adds a
+migration. It refuses, and changes nothing, when:
 
 - Meshview has applied a migration it does not know how to undo, which means
   the schema has moved on from the Python version's: the way back is then a
