@@ -1,4 +1,5 @@
 <link rel="stylesheet" href="/static/vendor/leaflet-1.9.4/dist/leaflet.css">
     <script src="/static/vendor/leaflet-1.9.4/dist/leaflet.js"></script>
+    <script>L.Control.Zoom.mergeOptions({zoomInTitle: {{ "Zoom in" | tr | tojson }}, zoomOutTitle: {{ "Zoom out" | tr | tojson }}});</script>
     <script src="/static/map-vector.js"></script>
     <script src="/static/node-popup.js"></script>
