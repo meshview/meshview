@@ -360,14 +360,22 @@ a.mesh-inspector-packet:hover { background:var(--mesh-surface-2); color:var(--me
 body.mesh-attribution-in-map .mesh-footer-attribution { display:none; }
 body.mesh-attribution-in-map .mesh-map-panel .leaflet-control-attribution { display:block; }
 
-/* ---- The map page's node card ---- */
-.mesh-map-only .mesh-node-panel { position:absolute; z-index:1001; top:12px; right:12px; width:290px; max-width:calc(100% - 24px); max-height:calc(100% - 24px); overflow:auto; padding:14px; }
-.mesh-map-only .mesh-node-panel { display:block; }
-.mesh-map-only .mesh-panel-close { position:absolute; top:8px; right:8px; }
-.mesh-map-only .mesh-inspector-short-name { display:inline-block; margin-right:36px; }
-.mesh-map-only .mesh-inspector-name { margin:8px 0 4px; font-size:15px; }
-.mesh-map-only .mesh-inspector-facts { grid-template-columns:72px minmax(0,1fr); gap:5px; }
-.mesh-map-only .mesh-inspector-short-name { font-size:14px; font-weight:650; }
+/* ---- The map page's node drawer: down the right side, the controls beside
+   it; on phones, a sheet over the lower part of the map. ---- */
+.mesh-map-only .mesh-node-panel { position:absolute; z-index:1001; top:0; right:0; bottom:0; width:340px; border-width:0 0 0 1px; border-radius:0; animation:mesh-drawer .18s ease; }
+.mesh-map-only .mesh-node-panel[hidden] { display:none; }
+.mesh-map-only .mesh-node-panel .mesh-panel-title { padding-right:8px; }
+.mesh-map-only .mesh-node-inspector { flex:1; min-height:0; }
+@keyframes mesh-drawer { from { transform:translateX(24px); opacity:0; } }
+@media(min-width:701px) {
+    .mesh-map-only:has(#mesh-node-panel:not([hidden])) .leaflet-right { right:340px; }
+    .mesh-map-only:has(#mesh-node-panel:not([hidden])) #filter-container { max-width:calc(100% - 340px - 130px); }
+}
+@media(max-width:700px) {
+    .mesh-map-only .mesh-node-panel { top:auto; left:0; width:auto; height:55%; border-width:1px 0 0; border-radius:var(--mesh-radius) var(--mesh-radius) 0 0; animation-name:mesh-sheet; }
+    @keyframes mesh-sheet { from { transform:translateY(24px); opacity:0; } }
+}
+@media(prefers-reduced-motion:reduce) { .mesh-map-only .mesh-node-panel { animation:none; } }
 
 /* ---- Kiosk: the map alone, filling the screen ---- */
 html.mesh-kiosk,.mesh-kiosk body { width:100%; height:100%; overflow:hidden; }
@@ -413,16 +421,7 @@ html.mesh-kiosk,.mesh-kiosk body { width:100%; height:100%; overflow:hidden; }
     </div>
     <section id="mesh-node-inspector" class="mesh-node-inspector" aria-label="{{ "Selected node" | tr }}" hidden>
         <div class="mesh-panel-title"><h2>{{ "Node inspector" | tr }}</h2><button id="inspector-back" class="mesh-inspector-back" type="button">{{ "← Nodes" | tr }}</button></div>
-        <div class="mesh-inspector-body">
-            <div class="mesh-inspector-title"><h3 id="inspector-name" class="mesh-inspector-name"></h3><button id="inspector-refresh" class="mesh-traffic-control mesh-traffic-icon" type="button" title="{{ "Refresh data" | tr }}" aria-label="{{ "Refresh data" | tr }}"><span class="ti ti-refresh" aria-hidden="true"></span></button></div>
-            <p id="inspector-node-meta" class="mesh-inspector-meta"></p>
-            <dl id="inspector-facts" class="mesh-inspector-facts"></dl>
-            <div class="mesh-inspector-actions"><a id="inspector-node-link" href="/nodelist">{{ "Node details" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a><a id="inspector-radio-link" href="/radio">{{ "Radio" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a><a id="inspector-reliability-link" href="/reliability">{{ "Reliability" | tr }}<span class="mesh-go" aria-hidden="true">↗</span></a></div>
-            <h3 class="mesh-inspector-section">{{ "Latest device telemetry" | tr }}</h3>
-            <div id="inspector-telemetry" aria-live="polite"></div>
-            <h3 class="mesh-inspector-section">{{ "Recent packets · sent & received" | tr }}</h3>
-            <div id="inspector-recent" aria-live="polite"></div>
-        </div>
+        {% include "node-details.html" %}
     </section>
 </aside>
 {% endif %}
@@ -450,11 +449,8 @@ html.mesh-kiosk,.mesh-kiosk body { width:100%; height:100%; overflow:hidden; }
         <div id="map"></div>
         {% if not dashboard %}
         <aside id="mesh-node-panel" class="mesh-node-panel mesh-float" aria-label="{{ "Selected node" | tr }}" hidden>
-            <button id="map-panel-close" class="mesh-dialog-close mesh-panel-close" type="button" aria-label="{{ "Close node inspector" | tr }}" title="{{ "Close" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
-            <a id="inspector-node-link" class="mesh-inspector-short-name" href="/nodelist" title="{{ "View full node details" | tr }}"></a>
-            <h3 id="inspector-name" class="mesh-inspector-name"></h3>
-            <p id="inspector-node-meta" class="mesh-inspector-meta"></p>
-            <dl id="inspector-facts" class="mesh-inspector-facts"></dl>
+            <div class="mesh-panel-title"><h2>{{ "Node inspector" | tr }}</h2><button id="map-panel-close" class="mesh-dialog-close" type="button" aria-label="{{ "Close node inspector" | tr }}" title="{{ "Close" | tr }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+            <div class="mesh-node-inspector">{% include "node-details.html" %}</div>
         </aside>
         {% endif %}
 
@@ -637,6 +633,13 @@ const floatingPanels = document.body.classList.contains('mesh-dashboard')
     ? matchMedia('(min-width:1200px)') : null;
 // What the panels cover on each side, in pixels: nothing when they do not float.
 function coveredEdges() {
+    // The map page's drawer: down the right side, or on phones over the foot.
+    const drawer = floatingPanels ? null : document.getElementById('mesh-node-panel');
+    if (drawer && !drawer.hidden) {
+        return matchMedia('(max-width:700px)').matches
+            ? { left: 0, top: 0, right: 0, bottom: drawer.offsetHeight }
+            : { left: 0, top: 0, right: drawer.offsetWidth, bottom: 0 };
+    }
     if (!floatingPanels?.matches) return { left: 0, top: 0, right: 0, bottom: 0 };
     const style = getComputedStyle(document.body);
     const length = name => parseFloat(style.getPropertyValue(name)) || 0;
@@ -661,6 +664,18 @@ window.meshCenterOn = (latlng, zoom = map.getZoom()) => {
     const shift = L.point((edges.left - edges.right) / 2, (edges.top - edges.bottom) / 2);
     const center = map.unproject(map.project(latlng, zoom).subtract(shift), zoom);
     map.setView(center, zoom);
+};
+// Moves the map just enough to show a point the panels cover, or out of view.
+window.meshReveal = latlng => {
+    const edges = coveredEdges();
+    // On the map page, the filters over its foot too, unless folded away.
+    const filters = floatingPanels ? null : document.getElementById('filter-container');
+    const foot = filters && !filters.classList.contains('is-folded')
+        ? map.getContainer().getBoundingClientRect().bottom - filters.getBoundingClientRect().top : 0;
+    map.panInside(latlng, {
+        paddingTopLeft: [edges.left + 40, edges.top + 40],
+        paddingBottomRight: [edges.right + 40, Math.max(edges.bottom, foot) + 40],
+    });
 };
 // The attribution the tiles need, without Leaflet's own credit, which is not
 // required; on wide screens it shows in the footer, kept in step as layers change.
@@ -1554,6 +1569,7 @@ async function onNodeClick(node){
     selectedNodeId = node.key;
     highlightSelectedNode(node.key);
     edgeLayer.clearLayers();
+    if (markerById[node.key]) meshReveal(markerById[node.key].getLatLng());
 
     try {
         const res = await fetch(`/api/v1/edges?node_id=${node.key}`);
@@ -1598,6 +1614,7 @@ map.on('click', e=>{
     if(!e.originalEvent.target.classList.contains('leaflet-interactive')
         && !pickNodeAt(e.containerPoint, e.originalEvent)){
         clearMapSelection();
+        window.closeMapNodeInspector?.();
     }
 });
 

@@ -1,4 +1,5 @@
-/* Shared node inspector for Home and Map, using existing APIs and packet events. */
+/* The node inspector: Home's panel and the map's drawer, which show the same
+   of a node, from the existing APIs and packet events. */
 (() => {
     const byId = id => document.getElementById(id);
     const panel = byId('mesh-node-panel');
@@ -59,55 +60,6 @@
         STACKED.addEventListener('change', syncNodeListLayout);
         syncNodeListLayout();
     }
-    const closeButton = byId('map-panel-close');
-    if (closeButton) {
-        let returnFocus = null;
-        const close = () => {
-            panel.hidden = true;
-            window.clearMapSelection?.();
-            (returnFocus?.isConnected ? returnFocus : byId('map')).focus({preventScroll:true});
-        };
-        closeButton.addEventListener('click', close);
-        document.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && !panel.hidden) {
-                event.preventDefault();
-                close();
-            }
-        });
-        // The live map uses its existing node snapshot, without packet-detail requests.
-        window.openMapNodeInspector = node => {
-            if (panel.hidden) returnFocus = document.activeElement;
-            const id = node.key ?? node.node_id;
-            const link = byId('inspector-node-link');
-            link.textContent = node.short_name || String(id);
-            link.href = `/node/${encodeURIComponent(id)}`;
-            byId('inspector-name').textContent = node.long_name || node.short_name || MeshI18n.t("Node {id}", {id});
-            const hex = Number.isInteger(Number(id)) ? ` (!${Number(id).toString(16).padStart(8, '0')})` : '';
-            byId('inspector-node-meta').textContent = MeshI18n.t("Node {id}", {id}) + hex;
-            const facts = byId('inspector-facts');
-            facts.replaceChildren();
-            // Hardware and firmware only when the node has told us; last seen always closes.
-            for (const [label, value, data] of [
-                [MeshI18n.t("Role"), node.role || MeshI18n.t("Unknown")],
-                [MeshI18n.t("Channel"), node.channel || MeshI18n.t("Unknown")],
-                ...(node.hw_model ? [['Hardware', node.hw_model]] : []),
-                ...(node.firmware ? [[MeshI18n.t("Firmware"), node.firmware, true]] : []),
-                [MeshI18n.t("Last seen"), node.last_seen_us ? new Date(Number(node.last_seen_us) / 1000).toLocaleString(MeshI18n.locale) : MeshI18n.t("Unknown"), !!node.last_seen_us]
-            ]) {
-                const dt = document.createElement('dt'); dt.textContent = label;
-                const dd = document.createElement('dd'); dd.textContent = value;
-                // Figures and versions, in mono in the technical style.
-                if (data) dd.className = 'is-data';
-                facts.append(dt, dd);
-            }
-            panel.hidden = false;
-            // Focus goes to the card, for the keyboard, without the ring a click does not need.
-            closeButton.focus({preventScroll:true, focusVisible:false});
-        };
-        L.DomEvent.disableClickPropagation(panel);
-        L.DomEvent.disableScrollPropagation(panel);
-        return;
-    }
     let nodeRequest = null;
     let inspectedNodeId = null;
     let recentPackets = [];
@@ -147,6 +99,11 @@
         } else meta.append(MeshI18n.t("Node"));
         const id = document.createElement('span'); id.className = 'is-data'; id.textContent = nodeKey(node);
         meta.append(' · ', id);
+        if (Number.isInteger(Number(nodeKey(node)))) {
+            const hex = document.createElement('span'); hex.className = 'is-data';
+            hex.textContent = `!${Number(nodeKey(node)).toString(16).padStart(8, '0')}`;
+            meta.append(' · ', hex);
+        }
         const container = byId('inspector-facts'); container.replaceChildren();
         for (const [label, value, data] of [
             [MeshI18n.t("Role"), node.role || MeshI18n.t("Unknown")], ['Hardware', node.hw_model || MeshI18n.t("Unknown")],
@@ -294,22 +251,18 @@
             container.append(item);
         }
     }
-    window.openMapNodeInspector = async (node, force = false) => {
+    async function inspect(node, force = false) {
         const id = String(nodeKey(node));
-        if (!force && inspectedNodeId === id && !byId('mesh-node-inspector').hidden) return;
         nodeRequest?.abort();
         const request = new AbortController(); nodeRequest = request;
         inspectedNodeId = id; recentPackets = []; telemetryTime = -1;
-        byId('mesh-node-browser').hidden = true;
-        byId('mesh-node-inspector').hidden = false;
-        syncNodePanelFold();
         byId('inspector-node-link').href = `/node/${encodeURIComponent(id)}`;
         byId('inspector-radio-link').href = `/radio/${encodeURIComponent(id)}`;
         byId('inspector-reliability-link').href = `/reliability/${encodeURIComponent(id)}`;
         facts(node);
         note(byId('inspector-telemetry'), MeshI18n.t("Loading telemetry…"), true);
         note(byId('inspector-recent'), MeshI18n.t("Loading recent packets…"), true);
-        if (STACKED.matches) byId('mesh-node-inspector').scrollIntoView({block:'nearest'});
+        if (!force) panel.querySelector('.mesh-node-inspector').scrollTo(0, 0);
         // A sender/gateway may be outside the map's recent-node snapshot.
         if (force || !findNode(id)) {
             fetchJson(`/api/v1/nodes?node_id=${encodeURIComponent(id)}`, request.signal).then(data => {
@@ -340,6 +293,61 @@
                 if (error.name !== 'AbortError') note(byId('inspector-recent'), MeshI18n.t("Recent packets unavailable. Use Refresh data to retry."));
             })
         ]);
+    }
+    byId('inspector-refresh').addEventListener('click', () => {
+        if (inspectedNodeId) inspect(findNode(inspectedNodeId) || {key:Number(inspectedNodeId)}, true);
+    });
+    document.addEventListener('mesh:packets', event => {
+        for (const packet of event.detail) {
+            if (inspectedNodeId && [packet.from_node_id,packet.to_node_id].some(id => String(id) === inspectedNodeId)) {
+                const merged = new Map([...recentPackets,packet].map(p => [String(packetId(p)),p]));
+                recentPackets = [...merged.values()].sort((a,b) => packetTime(b)-packetTime(a)).slice(0,8);
+                renderRecent();
+                if (String(packet.from_node_id) === inspectedNodeId && Number(packet.portnum) === 67) updateTelemetry(packet);
+            }
+        }
+    });
+
+    // The map page: a drawer over the map.
+    const closeButton = byId('map-panel-close');
+    if (closeButton) {
+        let returnFocus = null;
+        window.closeMapNodeInspector = () => {
+            if (panel.hidden) return;
+            nodeRequest?.abort(); inspectedNodeId = null;
+            panel.hidden = true;
+            window.clearMapSelection?.();
+            (returnFocus?.isConnected ? returnFocus : byId('map')).focus({preventScroll:true});
+        };
+        closeButton.addEventListener('click', closeMapNodeInspector);
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !panel.hidden) {
+                event.preventDefault();
+                closeMapNodeInspector();
+            }
+        });
+        window.openMapNodeInspector = node => {
+            if (panel.hidden) returnFocus = document.activeElement;
+            else if (inspectedNodeId === String(nodeKey(node))) return;
+            panel.hidden = false;
+            // Focus goes to the drawer, for the keyboard, without the ring a click does not need.
+            closeButton.focus({preventScroll:true, focusVisible:false});
+            inspect(node);
+        };
+        L.DomEvent.disableClickPropagation(panel);
+        L.DomEvent.disableScrollPropagation(panel);
+        return;
+    }
+
+    // Home: in place of the node list, beside the map.
+    window.openMapNodeInspector = node => {
+        const inspector = byId('mesh-node-inspector');
+        if (inspectedNodeId === String(nodeKey(node)) && !inspector.hidden) return;
+        byId('mesh-node-browser').hidden = true;
+        inspector.hidden = false;
+        syncNodePanelFold();
+        if (STACKED.matches) inspector.scrollIntoView({block:'nearest'});
+        return inspect(node);
     };
     // Inspector heading auto-hide while the inspector's own scroll moves (wide screens).
     {
@@ -361,9 +369,6 @@
         }, {passive: true});
         heading.addEventListener('focusin', () => heading.classList.remove('is-hidden'));
     }
-    byId('inspector-refresh').addEventListener('click', () => {
-        if (inspectedNodeId) openMapNodeInspector(findNode(inspectedNodeId) || {key:Number(inspectedNodeId)}, true);
-    });
     byId('inspector-back').addEventListener('click', () => {
         nodeRequest?.abort(); inspectedNodeId = null;
         window.clearMapSelection?.();
@@ -372,16 +377,5 @@
         setNodeListOpen(true);
         syncNodePanelFold();
         byId('node-search').focus({preventScroll:true});
-    });
-
-    document.addEventListener('mesh:packets', event => {
-        for (const packet of event.detail) {
-            if (inspectedNodeId && [packet.from_node_id,packet.to_node_id].some(id => String(id) === inspectedNodeId)) {
-                const merged = new Map([...recentPackets,packet].map(p => [String(packetId(p)),p]));
-                recentPackets = [...merged.values()].sort((a,b) => packetTime(b)-packetTime(a)).slice(0,8);
-                renderRecent();
-                if (String(packet.from_node_id) === inspectedNodeId && Number(packet.portnum) === 67) updateTelemetry(packet);
-            }
-        }
     });
 })();
